@@ -47,6 +47,8 @@ public interface EntityCache {
 
 	public void removeCache(String className);
 
+	public void removeCTCollectionCache(long ctCollectionId);
+
 	public void removeResult(Class<?> clazz, BaseModel<?> baseModel);
 
 	public void removeResult(Class<?> clazz, Serializable primaryKey);

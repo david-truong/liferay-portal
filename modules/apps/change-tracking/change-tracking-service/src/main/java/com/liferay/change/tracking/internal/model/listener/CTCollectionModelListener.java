@@ -12,6 +12,7 @@ import com.liferay.change.tracking.model.CTProcess;
 import com.liferay.change.tracking.service.CTEntryLocalService;
 import com.liferay.change.tracking.service.CTPreferencesLocalService;
 import com.liferay.change.tracking.service.CTProcessLocalService;
+import com.liferay.portal.kernel.dao.orm.EntityCache;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.ModelListenerException;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -45,6 +46,8 @@ public class CTCollectionModelListener extends BaseModelListener<CTCollection> {
 
 		_ctPreferencesLocalService.resetCTPreferences(
 			ctCollection.getCtCollectionId());
+
+		_entityCache.removeCTCollectionCache(ctCollection.getCtCollectionId());
 
 		List<CTProcess> ctProcesses = _ctProcessLocalService.getCTProcesses(
 			ctCollection.getCtCollectionId());
@@ -124,6 +127,9 @@ public class CTCollectionModelListener extends BaseModelListener<CTCollection> {
 
 	@Reference
 	private CTScoreSizeClassificationCache _ctScoreSizeClassificationCache;
+
+	@Reference
+	private EntityCache _entityCache;
 
 	@Reference(
 		target = "(indexer.class.name=com.liferay.change.tracking.model.CTEntry)"

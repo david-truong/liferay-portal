@@ -478,6 +478,16 @@ public class FinderCacheImpl
 		}
 	}
 
+	public void removeCTCollectionCache(long ctCollectionId) {
+		for (PortalCache<Serializable, Serializable> portalCache :
+				_portalCaches.values()) {
+
+			if (portalCache instanceof CTAwarePortalCache ctAwarePortalCache) {
+				ctAwarePortalCache.removeCTPortalCache(ctCollectionId);
+			}
+		}
+	}
+
 	@Override
 	public void removeResult(FinderPath finderPath, Object[] args) {
 		if (!_valueObjectFinderCacheEnabled || !CacheRegistryUtil.isActive()) {

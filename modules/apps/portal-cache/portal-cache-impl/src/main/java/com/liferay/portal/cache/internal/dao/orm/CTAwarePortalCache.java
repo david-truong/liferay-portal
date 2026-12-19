@@ -184,6 +184,15 @@ public class CTAwarePortalCache
 		}
 	}
 
+	public void removeCTPortalCache(long ctCollectionId) {
+		PortalCache<Serializable, Serializable> ctPortalCache =
+			_ctPortalCaches.remove(ctCollectionId);
+
+		if (ctPortalCache != null) {
+			_multiVMPool.removePortalCache(ctPortalCache.getPortalCacheName());
+		}
+	}
+
 	public void removeFromCTPortalCaches(Serializable key) {
 		for (PortalCache<Serializable, Serializable> ctPortalCache :
 				_ctPortalCaches.values()) {

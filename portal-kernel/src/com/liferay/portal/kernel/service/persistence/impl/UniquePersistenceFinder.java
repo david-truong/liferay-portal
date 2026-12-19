@@ -7,6 +7,7 @@ package com.liferay.portal.kernel.service.persistence.impl;
 
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
+import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.dao.orm.FinderCache;
 import com.liferay.portal.kernel.dao.orm.FinderPath;
 import com.liferay.portal.kernel.dao.orm.Query;
@@ -112,6 +113,12 @@ public class UniquePersistenceFinder
 				T entity = list.get(0);
 
 				basePersistenceImpl.cacheResult(entity);
+
+				if (useFinderCache &&
+					!CTCollectionThreadLocal.isProductionMode()) {
+
+					finderCache.putResult(_fetchPath, finderArgs, entity);
+				}
 
 				return entity;
 			}

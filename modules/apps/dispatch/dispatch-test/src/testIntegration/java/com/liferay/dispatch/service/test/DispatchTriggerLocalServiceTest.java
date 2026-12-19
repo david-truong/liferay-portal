@@ -871,6 +871,11 @@ public class DispatchTriggerLocalServiceTest {
 		}
 
 		@Override
+		public void removeCTCollectionCache(long ctCollectionId) {
+			_entityCache.removeCTCollectionCache(ctCollectionId);
+		}
+
+		@Override
 		public void removeResult(Class<?> clazz, BaseModel<?> baseModel) {
 			if (baseModel instanceof DispatchLog) {
 				_removeCount++;
