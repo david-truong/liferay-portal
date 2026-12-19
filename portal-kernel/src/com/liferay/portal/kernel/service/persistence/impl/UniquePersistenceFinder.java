@@ -113,7 +113,7 @@ public class UniquePersistenceFinder
 
 				basePersistenceImpl.cacheResult(entity);
 
-				return entity;
+				return basePersistenceImpl.toDetachedModel(entity);
 			}
 			catch (Exception exception) {
 				throw basePersistenceImpl.processException(exception);

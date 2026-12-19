@@ -301,8 +301,9 @@ public class FilterCollectionPersistenceFinder
 
 			bindQueryParams(queryPos, values);
 
-			return (List<T>)QueryUtil.list(
-				sqlQuery, basePersistenceImpl.getDialect(), start, end);
+			return basePersistenceImpl.toDetachedModels(
+				(List<T>)QueryUtil.list(
+					sqlQuery, basePersistenceImpl.getDialect(), start, end));
 		}
 		catch (Exception exception) {
 			throw basePersistenceImpl.processException(exception);

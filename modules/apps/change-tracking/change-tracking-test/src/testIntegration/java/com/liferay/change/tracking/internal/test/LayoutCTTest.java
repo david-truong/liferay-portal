@@ -59,6 +59,9 @@ import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.transaction.Propagation;
+import com.liferay.portal.kernel.transaction.TransactionConfig;
+import com.liferay.portal.kernel.transaction.TransactionInvokerUtil;
 import com.liferay.portal.kernel.util.DateUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.OrderByComparatorFactoryUtil;
@@ -325,6 +328,55 @@ public class LayoutCTTest {
 			TestPropsValues.getUserId(), _ctCollection.getCtCollectionId());
 
 		Assert.assertNull(_layoutLocalService.fetchLayout(layout.getPlid()));
+	}
+
+	@Test
+	public void testFetchLayoutWhenCacheRegistryIsInactive() throws Throwable {
+		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+		boolean active = CacheRegistryUtil.isActive();
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.spring.hibernate.CTModelIntegrator",
+				LoggerTestUtil.WARN)) {
+
+			CacheRegistryUtil.setActive(false);
+
+			try (SafeCloseable safeCloseable =
+					CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+						_ctCollection.getCtCollectionId())) {
+
+				TransactionInvokerUtil.invoke(
+					_transactionConfig,
+					() -> {
+						Layout fetchedLayout = _layoutLocalService.fetchLayout(
+							layout.getPlid());
+
+						fetchedLayout.setThemeId(
+							RandomTestUtil.randomString());
+
+						return null;
+					});
+			}
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			Assert.assertTrue(logEntries.toString(), logEntries.isEmpty());
+		}
+		finally {
+			CacheRegistryUtil.setActive(active);
+		}
+
+		Assert.assertNull(
+			_ctEntryLocalService.fetchCTEntry(
+				_ctCollection.getCtCollectionId(),
+				_classNameLocalService.getClassNameId(Layout.class),
+				layout.getPlid()));
+
+		Layout productionLayout = _layoutLocalService.getLayout(
+			layout.getPlid());
+
+		Assert.assertEquals(layout.getThemeId(), productionLayout.getThemeId());
 	}
 
 	@Test
@@ -1491,6 +1543,10 @@ public class LayoutCTTest {
 
 		Assert.assertNull(_layoutLocalService.fetchLayout(layout.getPlid()));
 	}
+
+	private static final TransactionConfig _transactionConfig =
+		TransactionConfig.Factory.create(
+			Propagation.REQUIRED, new Class<?>[] {Exception.class});
 
 	@Inject
 	private AssetEntryLocalService _assetEntryLocalService;
