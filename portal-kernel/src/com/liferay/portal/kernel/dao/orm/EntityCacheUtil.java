@@ -107,6 +107,12 @@ public class EntityCacheUtil {
 		entityCache.removeCache(className);
 	}
 
+	public static void removeCTCollectionCache(long ctCollectionId) {
+		EntityCache entityCache = getEntityCache();
+
+		entityCache.removeCTCollectionCache(ctCollectionId);
+	}
+
 	public static void removeResult(Class<?> clazz, BaseModel<?> baseModel) {
 		EntityCache entityCache = getEntityCache();
 

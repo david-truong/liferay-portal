@@ -22,6 +22,7 @@ import com.liferay.portal.kernel.cluster.ClusterInvokeThreadLocal;
 import com.liferay.portal.kernel.cluster.ClusterRequest;
 import com.liferay.portal.kernel.dao.orm.CountFinderPathRegistry;
 import com.liferay.portal.kernel.dao.orm.EntityCache;
+import com.liferay.portal.kernel.dao.orm.EntityCacheUtil;
 import com.liferay.portal.kernel.dao.orm.FinderCache;
 import com.liferay.portal.kernel.db.partition.DBPartition;
 import com.liferay.portal.kernel.log.Log;
@@ -281,6 +282,44 @@ public class EntityCacheImpl
 	}
 
 	@Override
+	public void removeCTCollectionCache(long ctCollectionId) {
+		for (PortalCache<Serializable, Serializable> portalCache :
+				_portalCaches.values()) {
+
+			if (portalCache instanceof CTAwarePortalCache ctAwarePortalCache) {
+				ctAwarePortalCache.removeCTPortalCache(ctCollectionId);
+			}
+		}
+
+		FinderCacheImpl finderCacheImpl = _getFinderCacheImpl();
+
+		if (finderCacheImpl != null) {
+			finderCacheImpl.removeCTCollectionCache(ctCollectionId);
+		}
+
+		if (!_clusterExecutor.isEnabled() ||
+			!ClusterInvokeThreadLocal.isEnabled()) {
+
+			return;
+		}
+
+		try {
+			ClusterRequest clusterRequest =
+				ClusterRequest.createMulticastRequest(
+					new MethodHandler(
+						_removeCTCollectionCacheMethodKey, ctCollectionId),
+					true);
+
+			clusterRequest.setFireAndForget(true);
+
+			_clusterExecutor.execute(clusterRequest);
+		}
+		catch (Throwable throwable) {
+			_log.error("Unable to notify cluster", throwable);
+		}
+	}
+
+	@Override
 	public void removeResult(Class<?> clazz, BaseModel<?> baseModel) {
 		_removeResult(clazz, baseModel.getPrimaryKeyObj(), baseModel);
 	}
@@ -507,6 +546,9 @@ public class EntityCacheImpl
 	private static final MethodKey _notifyMethodKey = new MethodKey(
 		EntityCacheImpl.class, "_notify", long.class, String.class,
 		BaseModel.class, boolean.class);
+	private static final MethodKey _removeCTCollectionCacheMethodKey =
+		new MethodKey(
+			EntityCacheUtil.class, "removeCTCollectionCache", long.class);
 
 	@Reference
 	private ClusterExecutor _clusterExecutor;
