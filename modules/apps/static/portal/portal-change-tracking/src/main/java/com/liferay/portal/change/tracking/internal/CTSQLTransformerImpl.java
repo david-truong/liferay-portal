@@ -38,8 +38,10 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
@@ -162,12 +164,10 @@ import net.sf.jsqlparser.statement.select.SelectExpressionItem;
 import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.statement.select.SelectItemVisitor;
 import net.sf.jsqlparser.statement.select.SelectVisitor;
-import net.sf.jsqlparser.statement.select.SetOperation;
 import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.SubJoin;
 import net.sf.jsqlparser.statement.select.SubSelect;
 import net.sf.jsqlparser.statement.select.TableFunction;
-import net.sf.jsqlparser.statement.select.UnionOp;
 import net.sf.jsqlparser.statement.select.ValuesList;
 import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.statement.truncate.Truncate;
@@ -882,6 +882,16 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 
 			if (joins != null) {
 				for (Join join : joins) {
+					if (join.isFull() || join.isRight() ||
+						(join.isOuter() && !join.isLeft())) {
+
+						_nullabilityUnknown = true;
+					}
+				}
+
+				for (Join join : joins) {
+					int index = _tableWrappers.size();
+
 					FromItem rightFromItem = join.getRightItem();
 
 					rightFromItem.accept(this);
@@ -894,13 +904,19 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 
 					allowNull = true;
 
+					List<TableWrapper> joinTableWrappers = _getTableWrappers(
+						index);
+
 					Expression onExpression = join.getOnExpression();
 
-					if (onExpression == null) {
-						continue;
+					if (onExpression != null) {
+						join.setOnExpression(
+							_visit(
+								onExpression, joinTableWrappers,
+								plainSelect.getWhere()));
 					}
 
-					join.setOnExpression(_visit(onExpression));
+					_nullableTableWrappers.addAll(joinTableWrappers);
 				}
 			}
 
@@ -1147,12 +1163,29 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 		}
 
 		protected abstract Expression getWhereExpression(
-			Table table, CTModelRegistration ctModelRegistration);
+			Table table, CTModelRegistration ctModelRegistration,
+			boolean nullable);
 
 		protected abstract BaseStatementVisitor newInstance();
 
 		protected boolean allowNull;
 		protected final long ctCollectionId;
+
+		private List<TableWrapper> _getTableWrappers(int index) {
+			List<TableWrapper> tableWrappers = new ArrayList<>();
+
+			for (TableWrapper tableWrapper : _tableWrappers) {
+				if (index > 0) {
+					index--;
+
+					continue;
+				}
+
+				tableWrappers.add(tableWrapper);
+			}
+
+			return tableWrappers;
+		}
 
 		private boolean _includeCTExpression(
 			Expression whereExpression, TableWrapper tableWrapper) {
@@ -1186,6 +1219,20 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 			return false;
 		}
 
+		private boolean _isNullable(TableWrapper tableWrapper) {
+			if (!allowNull) {
+				return false;
+			}
+
+			if (_nullabilityUnknown ||
+				_nullableTableWrappers.contains(tableWrapper)) {
+
+				return true;
+			}
+
+			return false;
+		}
+
 		private void _visit(BinaryExpression binaryExpression) {
 			Deque<Expression> deque = new LinkedList<>();
 
@@ -1209,6 +1256,13 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 		}
 
 		private Expression _visit(Expression whereExpression) {
+			return _visit(whereExpression, null, null);
+		}
+
+		private Expression _visit(
+			Expression whereExpression, List<TableWrapper> joinTableWrappers,
+			Expression joinWhereExpression) {
+
 			Expression originalWhereExpression = whereExpression;
 
 			if (whereExpression != null) {
@@ -1228,13 +1282,24 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 					continue;
 				}
 
+				if ((joinTableWrappers != null) && !_nullabilityUnknown &&
+					!joinTableWrappers.contains(tableWrapper) &&
+					_includeCTExpression(joinWhereExpression, tableWrapper)) {
+
+					continue;
+				}
+
 				Expression ctExpression = getWhereExpression(
-					table, ctModelRegistration);
+					table, ctModelRegistration, _isNullable(tableWrapper));
 
 				if (whereExpression == null) {
 					whereExpression = ctExpression;
 				}
 				else {
+					if (whereExpression instanceof OrExpression) {
+						whereExpression = new Parenthesis(whereExpression);
+					}
+
 					whereExpression = new AndExpression(
 						whereExpression, ctExpression);
 				}
@@ -1243,6 +1308,9 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 			return whereExpression;
 		}
 
+		private boolean _nullabilityUnknown;
+		private final Set<TableWrapper> _nullableTableWrappers =
+			new HashSet<>();
 		private final Set<TableWrapper> _tableWrappers = new LinkedHashSet<>();
 		private final TablesNamesFinder _tablesNamesFinder =
 			new TablesNamesFinder();
@@ -1254,7 +1322,8 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 
 		@Override
 		protected Expression getWhereExpression(
-			Table table, CTModelRegistration ctModelRegistration) {
+			Table table, CTModelRegistration ctModelRegistration,
+			boolean nullable) {
 
 			return equalsTo(
 				new Column(table, "ctCollectionId"),
@@ -1328,12 +1397,13 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 
 		@Override
 		protected Expression getWhereExpression(
-			Table table, CTModelRegistration ctModelRegistration) {
+			Table table, CTModelRegistration ctModelRegistration,
+			boolean nullable) {
 
 			Expression expression = _getWhereExpression(
 				table, ctModelRegistration);
 
-			if (allowNull) {
+			if (nullable) {
 				IsNullExpression isNullExpression = new IsNullExpression();
 
 				isNullExpression.setLeftExpression(
@@ -1375,8 +1445,6 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 					new Column(table, "ctCollectionId"), new LongValue("0"));
 			}
 
-			SubSelect subSelect = new SubSelect();
-
 			CTService<?> ctService = _serviceTrackerMap.getService(
 				ctModelRegistration.getModelClass());
 
@@ -1400,118 +1468,91 @@ public class CTSQLTransformerImpl implements CTSQLTransformer {
 
 			Table ctEntryTable = new Table("CTEntry");
 
-			PlainSelect ctEntryPlainSelect = new PlainSelect();
+			Expression ctEntryWhereExpression = new AndExpression(
+				equalsTo(
+					new Column(ctEntryTable, "ctCollectionId"),
+					new LongValue(ctCollectionId)),
+				equalsTo(
+					new Column(ctEntryTable, "modelClassNameId"),
+					new LongValue(
+						ClassNameLocalServiceUtil.getClassNameId(
+							ctModelRegistration.getModelClass()))));
 
-			ctEntryPlainSelect.setSelectItems(
-				Collections.singletonList(
-					new SelectExpressionItem(new LongValue(1))));
+			ctEntryWhereExpression = new AndExpression(
+				ctEntryWhereExpression,
+				equalsTo(
+					new Column(ctEntryTable, "modelClassPK"),
+					new Column(table, primaryKeyName)));
 
-			ctEntryPlainSelect.setFromItem(ctEntryTable);
+			Expression expression = new AndExpression(
+				new InExpression(
+					new Column(table, "ctCollectionId"),
+					new ExpressionList(
+						Arrays.asList(
+							new LongValue("0"),
+							new LongValue(ctCollectionId)))),
+				_notExists(ctEntryTable, table, ctEntryWhereExpression));
 
-			ctEntryPlainSelect.setWhere(
-				new AndExpression(
-					new AndExpression(
-						equalsTo(
-							new Column(ctEntryTable, "ctCollectionId"),
-							new LongValue(ctCollectionId)),
-						equalsTo(
-							new Column(ctEntryTable, "modelClassNameId"),
-							new LongValue(
-								ClassNameLocalServiceUtil.getClassNameId(
-									ctModelRegistration.getModelClass())))),
+			for (String[] columnNames : uniqueIndexColumnNames) {
+				Table targetTable = new Table(table.getName());
+
+				targetTable.setAlias(new Alias("targetTable", false));
+
+				NotEqualsTo notEqualsTo = new NotEqualsTo("!=");
+
+				notEqualsTo.setLeftExpression(
+					new Column(targetTable, primaryKeyName));
+				notEqualsTo.setRightExpression(
+					new Column(table, primaryKeyName));
+
+				Expression targetTableWhereExpression = new AndExpression(
+					notEqualsTo,
 					equalsTo(
-						new Column(ctEntryTable, "modelClassPK"),
-						new Column(table, primaryKeyName))));
+						new Column(targetTable, "ctCollectionId"),
+						new LongValue(ctCollectionId)));
 
-			SelectBody selectBody = ctEntryPlainSelect;
-
-			if (!uniqueIndexColumnNames.isEmpty()) {
-				List<SelectBody> selectBodies = new ArrayList<>(
-					uniqueIndexColumnNames.size() + 1);
-
-				selectBodies.add(selectBody);
-
-				List<Boolean> brackets = new ArrayList<>(
-					uniqueIndexColumnNames.size() + 1);
-
-				brackets.add(Boolean.FALSE);
-
-				List<SetOperation> setOperations = new ArrayList<>(
-					uniqueIndexColumnNames.size());
-
-				for (String[] columnNames : uniqueIndexColumnNames) {
-					PlainSelect plainSelect = new PlainSelect();
-
-					plainSelect.setSelectItems(
-						Collections.singletonList(
-							new SelectExpressionItem(new LongValue(1))));
-
-					Table targetTable = new Table(table.getName());
-
-					targetTable.setAlias(new Alias("targetTable", false));
-
-					plainSelect.setFromItem(targetTable);
-
-					NotEqualsTo notEqualsTo = new NotEqualsTo("!=");
-
-					notEqualsTo.setLeftExpression(
-						new Column(targetTable, primaryKeyName));
-					notEqualsTo.setRightExpression(
-						new Column(table, primaryKeyName));
-
-					AndExpression andExpression = new AndExpression(
-						notEqualsTo,
+				for (String columnName : columnNames) {
+					targetTableWhereExpression = new AndExpression(
+						targetTableWhereExpression,
 						equalsTo(
-							new Column(targetTable, "ctCollectionId"),
-							new LongValue(ctCollectionId)));
-
-					for (String columnName : columnNames) {
-						andExpression = new AndExpression(
-							andExpression,
-							equalsTo(
-								new Column(table, columnName),
-								new Column(targetTable, columnName)));
-					}
-
-					plainSelect.setWhere(andExpression);
-
-					selectBodies.add(plainSelect);
-
-					brackets.add(Boolean.FALSE);
-
-					UnionOp unionOp = new UnionOp();
-
-					unionOp.setAll(true);
-
-					setOperations.add(unionOp);
+							new Column(table, columnName),
+							new Column(targetTable, columnName)));
 				}
 
-				SetOperationList setOperationList = new SetOperationList();
-
-				setOperationList.setBracketsOpsAndSelects(
-					brackets, selectBodies, setOperations);
-
-				selectBody = setOperationList;
+				expression = new AndExpression(
+					expression,
+					_notExists(targetTable, table, targetTableWhereExpression));
 			}
 
-			subSelect.setSelectBody(selectBody);
+			return new Parenthesis(expression);
+		}
 
-			return new Parenthesis(
-				new OrExpression(
+		private ExistsExpression _notExists(
+			Table fromTable, Table table, Expression whereExpression) {
+
+			PlainSelect plainSelect = new PlainSelect();
+
+			plainSelect.setFromItem(fromTable);
+			plainSelect.setSelectItems(
+				Collections.singletonList(
+					new SelectExpressionItem(new LongValue(1))));
+			plainSelect.setWhere(
+				new AndExpression(
+					whereExpression,
 					equalsTo(
 						new Column(table, "ctCollectionId"),
-						new LongValue(ctCollectionId)),
-					new Parenthesis(
-						new AndExpression(
-							equalsTo(
-								new Column(table, "ctCollectionId"),
-								new LongValue("0")),
-							new ExistsExpression() {
-								{
-									setNot(true);
-									setRightExpression(subSelect);
-								}
-							}))));
+						new LongValue("0"))));
+
+			SubSelect subSelect = new SubSelect();
+
+			subSelect.setSelectBody(plainSelect);
+
+			ExistsExpression existsExpression = new ExistsExpression();
+
+			existsExpression.setNot(true);
+			existsExpression.setRightExpression(subSelect);
+
+			return existsExpression;
 		}
 
 		private final CTSQLModeThreadLocal.CTSQLMode _ctSQLMode;

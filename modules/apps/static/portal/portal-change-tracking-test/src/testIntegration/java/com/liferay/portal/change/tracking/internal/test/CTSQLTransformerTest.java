@@ -402,6 +402,34 @@ public class CTSQLTransformerTest {
 	}
 
 	@Test
+	public void testOrSelect() throws Exception {
+		_assertQuery(
+			"or_select_in.sql", "or_select_out.sql", 0,
+			ps -> {
+				ps.setLong(1, 4);
+				ps.setString(2, "mt1 modify");
+			},
+			rs -> {
+				Assert.assertEquals(5, rs.getLong("mainTableId"));
+				Assert.assertEquals(0, rs.getLong("ctCollectionId"));
+			});
+	}
+
+	@Test
+	public void testOrSelectModify() throws Exception {
+		_assertQuery(
+			"or_select_in.sql", "or_select_out_ct.sql", _getCTCollectionId(2),
+			ps -> {
+				ps.setLong(1, 4);
+				ps.setString(2, "mt1 v1");
+			},
+			rs -> {
+				Assert.assertEquals(5, rs.getLong("mainTableId"));
+				Assert.assertEquals(0, rs.getLong("ctCollectionId"));
+			});
+	}
+
+	@Test
 	public void testSelfJoin() throws Exception {
 		_assertQuery(
 			"self_join_in.sql", "self_join_out.sql", 0,

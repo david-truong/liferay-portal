@@ -7,61 +7,32 @@ LEFT JOIN
 ON
  MainTable.mainTableId < tempMainTable.mainTableId AND
  (
-  (
-   MainTable.ctCollectionId = [$CT_COLLECTION_ID$] OR
-   (
-    MainTable.ctCollectionId = 0 AND
-    NOT EXISTS (
-     SELECT
-      1
-     FROM
-      CTEntry
-     WHERE
-      CTEntry.ctCollectionId = [$CT_COLLECTION_ID$] AND
-      CTEntry.modelClassNameId = [$MAIN_TABLE_CLASS_NAME_ID$] AND
-      CTEntry.modelClassPK = MainTable.mainTableId
-    )
-   )
-  ) OR
-  MainTable.ctCollectionId IS NULL
- ) AND
- (
-  (
-   tempMainTable.ctCollectionId = [$CT_COLLECTION_ID$] OR
-   (
-    tempMainTable.ctCollectionId = 0 AND
-    NOT EXISTS (
-     SELECT
-      1
-     FROM
-      CTEntry
-     WHERE
-      CTEntry.ctCollectionId = [$CT_COLLECTION_ID$] AND
-      CTEntry.modelClassNameId = [$MAIN_TABLE_CLASS_NAME_ID$] AND
-      CTEntry.modelClassPK = tempMainTable.mainTableId
-    )
-   )
-  ) OR
-  tempMainTable.ctCollectionId IS NULL
+  tempMainTable.ctCollectionId IN (0, [$CT_COLLECTION_ID$]) AND
+  NOT EXISTS (
+   SELECT
+    1
+   FROM
+    CTEntry
+   WHERE
+    CTEntry.ctCollectionId = [$CT_COLLECTION_ID$] AND
+    CTEntry.modelClassNameId = [$MAIN_TABLE_CLASS_NAME_ID$] AND
+    CTEntry.modelClassPK = tempMainTable.mainTableId AND
+    tempMainTable.ctCollectionId = 0
+  )
  )
 WHERE
  tempMainTable.mainTableId IS NULL AND
  (
-  (
-   MainTable.ctCollectionId = [$CT_COLLECTION_ID$] OR
-   (
-    MainTable.ctCollectionId = 0 AND
-    NOT EXISTS (
-     SELECT
-      1
-     FROM
-      CTEntry
-     WHERE
-      CTEntry.ctCollectionId = [$CT_COLLECTION_ID$] AND
-      CTEntry.modelClassNameId = [$MAIN_TABLE_CLASS_NAME_ID$] AND
-      CTEntry.modelClassPK = MainTable.mainTableId
-    )
-   )
-  ) OR
-  MainTable.ctCollectionId IS NULL
+  MainTable.ctCollectionId IN (0, [$CT_COLLECTION_ID$]) AND
+  NOT EXISTS (
+   SELECT
+    1
+   FROM
+    CTEntry
+   WHERE
+    CTEntry.ctCollectionId = [$CT_COLLECTION_ID$] AND
+    CTEntry.modelClassNameId = [$MAIN_TABLE_CLASS_NAME_ID$] AND
+    CTEntry.modelClassPK = MainTable.mainTableId AND
+    MainTable.ctCollectionId = 0
+  )
  )

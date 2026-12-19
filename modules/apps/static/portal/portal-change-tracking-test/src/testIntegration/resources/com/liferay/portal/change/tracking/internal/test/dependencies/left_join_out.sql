@@ -6,11 +6,10 @@ LEFT JOIN
  ReferenceTable
 ON
  ReferenceTable.mainTableId = MainTable.mainTableId AND
- (MainTable.ctCollectionId = 0 OR MainTable.ctCollectionId IS NULL) AND
- (ReferenceTable.ctCollectionId = 0 OR ReferenceTable.ctCollectionId IS NULL)
+ ReferenceTable.ctCollectionId = 0
 WHERE
  ReferenceTable.mainTableId IS NULL AND
- (MainTable.ctCollectionId = 0 OR MainTable.ctCollectionId IS NULL)
+ MainTable.ctCollectionId = 0
 ORDER BY
  MainTable.mainTableId
 ASC

@@ -6,8 +6,7 @@ LEFT JOIN
  MainTable tempMainTable
 ON
  MainTable.mainTableId < tempMainTable.mainTableId AND
- (MainTable.ctCollectionId = 0 OR MainTable.ctCollectionId IS NULL) AND
- (tempMainTable.ctCollectionId = 0 OR tempMainTable.ctCollectionId IS NULL)
+ tempMainTable.ctCollectionId = 0
 WHERE
  tempMainTable.mainTableId IS NULL AND
- (MainTable.ctCollectionId = 0 OR MainTable.ctCollectionId IS NULL)
+ MainTable.ctCollectionId = 0
