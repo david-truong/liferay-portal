@@ -458,6 +458,10 @@ public class BasePersistenceImpl
 				result = QueryUtil.list(
 					sqlQuery, getDialect(), defaultASTNodeListener.getStart(),
 					defaultASTNodeListener.getEnd());
+
+				if (projectionType == ProjectionType.MODELS) {
+					result = toDetachedModels((List<T>)result);
+				}
 			}
 
 			if (resultConsumer != null) {
@@ -1301,6 +1305,40 @@ public class BasePersistenceImpl
 	}
 
 	/**
+	 * Returns a copy of the model that the Hibernate session does not manage,
+	 * so that changes made to it can only be persisted through {@link
+	 * #update(BaseModel)}. Models of persistences without change tracking
+	 * are returned as is.
+	 *
+	 * @param  model the model loaded by the Hibernate session
+	 * @return the copy of the model, or the model itself if change tracking
+	 *         is not enabled for this persistence
+	 */
+	protected T toDetachedModel(T model) {
+		if ((model == null) || (getCTPersistenceHelper() == null)) {
+			return model;
+		}
+
+		CacheModel<T> cacheModel = model.toCacheModel();
+
+		return cacheModel.toEntityModel();
+	}
+
+	protected List<T> toDetachedModels(List<T> models) {
+		if (models.isEmpty() || (getCTPersistenceHelper() == null)) {
+			return models;
+		}
+
+		List<T> detachedModels = new ArrayList<>(models.size());
+
+		for (T model : models) {
+			detachedModels.add(toDetachedModel(model));
+		}
+
+		return Collections.unmodifiableList(detachedModels);
+	}
+
+	/**
 	 * Updates the model instance in the database or adds it if it does not yet
 	 * exist. {@link #remove(BaseModel)} depends on this method to implement the
 	 * update operation; it only notifies the model listeners.
@@ -1441,6 +1479,8 @@ public class BasePersistenceImpl
 				}
 				else {
 					cacheResult(model);
+
+					model = toDetachedModel(model);
 				}
 			}
 			catch (Exception exception) {
@@ -1506,7 +1546,7 @@ public class BasePersistenceImpl
 			}
 
 			for (T model : (List<T>)query.list()) {
-				map.put(model.getPrimaryKeyObj(), model);
+				map.put(model.getPrimaryKeyObj(), toDetachedModel(model));
 
 				cacheResult(model);
 
@@ -1670,7 +1710,8 @@ public class BasePersistenceImpl
 
 				Query query = session.createQuery(sql);
 
-				list = (List<T>)QueryUtil.list(query, getDialect(), start, end);
+				list = toDetachedModels(
+					(List<T>)QueryUtil.list(query, getDialect(), start, end));
 
 				cacheResult(list);
 

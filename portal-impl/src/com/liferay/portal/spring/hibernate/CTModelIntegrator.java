@@ -5,6 +5,7 @@
 
 package com.liferay.portal.spring.hibernate;
 
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.change.tracking.registry.CTModelRegistration;
 import com.liferay.portal.change.tracking.registry.CTModelRegistry;
 import com.liferay.portal.internal.change.tracking.hibernate.CTSQLInterceptor;
@@ -112,6 +113,8 @@ public class CTModelIntegrator implements Integrator {
 								CT_COLLECTION_ID_PRODUCTION) &&
 						(ctCollectionId != ctModel.getCtCollectionId())) {
 
+						_logVeto("delete", ctModel, ctCollectionId);
+
 						return true;
 					}
 				}
@@ -126,8 +129,11 @@ public class CTModelIntegrator implements Integrator {
 				if (entity instanceof CTModel) {
 					CTModel<?> ctModel = (CTModel<?>)entity;
 
-					if (ctModel.getCtCollectionId() !=
-							CTCollectionThreadLocal.getCTCollectionId()) {
+					long ctCollectionId =
+						CTCollectionThreadLocal.getCTCollectionId();
+
+					if (ctModel.getCtCollectionId() != ctCollectionId) {
+						_logVeto("update", ctModel, ctCollectionId);
 
 						return true;
 					}
@@ -158,6 +164,29 @@ public class CTModelIntegrator implements Integrator {
 		}
 
 		return null;
+	}
+
+	private void _logVeto(
+		String action, CTModel<?> ctModel, long ctCollectionId) {
+
+		if (!_log.isWarnEnabled()) {
+			return;
+		}
+
+		String message = StringBundler.concat(
+			"Skipped the ", action, " of ", ctModel.getModelClassName(), " ",
+			ctModel.getPrimaryKeyObj(), " from change tracking collection ",
+			ctModel.getCtCollectionId(), " in change tracking collection ",
+			ctCollectionId,
+			" because the Hibernate session flushed it without going through ",
+			"its persistence");
+
+		if (_log.isDebugEnabled()) {
+			_log.warn(message, new Exception());
+		}
+		else {
+			_log.warn(message);
+		}
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

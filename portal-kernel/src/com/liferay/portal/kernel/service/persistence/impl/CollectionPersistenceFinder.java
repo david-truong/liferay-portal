@@ -445,8 +445,9 @@ public class CollectionPersistenceFinder
 
 			bindQueryParams(queryPos, values);
 
-			return (List<T>)QueryUtil.list(
-				query, basePersistenceImpl.getDialect(), start, end);
+			return basePersistenceImpl.toDetachedModels(
+				(List<T>)QueryUtil.list(
+					query, basePersistenceImpl.getDialect(), start, end));
 		}
 		catch (Exception exception) {
 			throw basePersistenceImpl.processException(exception);
