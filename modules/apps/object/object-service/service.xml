@@ -230,7 +230,7 @@
 			<finder-column name="value" />
 		</finder>
 	</entity>
-	<entity local-service="true" name="ObjectEntry" remote-service="true" trash-enabled="true" uuid="true">
+	<entity change-tracking-enabled="true" local-service="true" name="ObjectEntry" remote-service="true" trash-enabled="true" uuid="true">
 
 		<!-- External reference code -->
 
