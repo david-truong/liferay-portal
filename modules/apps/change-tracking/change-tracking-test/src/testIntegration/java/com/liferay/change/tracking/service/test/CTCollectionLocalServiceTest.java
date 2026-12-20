@@ -13,6 +13,7 @@ import com.liferay.asset.kernel.service.AssetTagLocalService;
 import com.liferay.change.tracking.closure.CTClosure;
 import com.liferay.change.tracking.closure.CTClosureFactory;
 import com.liferay.change.tracking.conflict.ConflictInfo;
+import com.liferay.change.tracking.exception.CTLocalizedException;
 import com.liferay.change.tracking.exception.CTPublishConflictException;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTCollectionTemplate;
@@ -44,6 +45,7 @@ import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.layout.test.util.ContentLayoutTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.image.ImageToolUtil;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
@@ -89,6 +91,7 @@ import com.liferay.segments.service.SegmentsExperienceLocalService;
 import java.awt.image.BufferedImage;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -946,6 +949,56 @@ public class CTCollectionLocalServiceTest {
 
 			Assert.assertEquals(name, layout.getName(LocaleUtil.getDefault()));
 		}
+	}
+
+	@Test
+	public void testMoveCTEntriesWithOutdatedSchemaVersion() throws Exception {
+		JournalArticle journalArticle = null;
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					_ctCollection1.getCtCollectionId())) {
+
+			journalArticle = JournalTestUtil.addArticle(
+				_group.getGroupId(),
+				JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+		}
+
+		_ctCollection2 = _ctCollectionLocalService.addCTCollection(
+			null, TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
+			0, RandomTestUtil.randomString(), null);
+
+		_ctCollections.add(_ctCollection2);
+
+		_ctCollection2.setSchemaVersionId(RandomTestUtil.nextLong());
+
+		_ctCollection2 = _ctCollectionLocalService.updateCTCollection(
+			_ctCollection2);
+
+		CTEntry ctEntry = _ctEntryLocalService.fetchCTEntry(
+			_ctCollection1.getCtCollectionId(), _journalArticleClassNameId,
+			journalArticle.getId());
+
+		try {
+			_ctCollectionLocalService.moveCTEntries(
+				_ctCollection1.getCtCollectionId(),
+				_ctCollection2.getCtCollectionId(),
+				Collections.singletonList(ctEntry));
+
+			Assert.fail();
+		}
+		catch (CTLocalizedException ctLocalizedException) {
+			Assert.assertEquals(
+				StringBundler.concat(
+					"Unable to move changes because ", _ctCollection2.getName(),
+					" is out of date with the current release"),
+				ctLocalizedException.getMessage());
+		}
+
+		Assert.assertNotNull(
+			_ctEntryLocalService.fetchCTEntry(
+				_ctCollection1.getCtCollectionId(), _journalArticleClassNameId,
+				journalArticle.getId()));
 	}
 
 	@Test

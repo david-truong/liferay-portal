@@ -780,12 +780,26 @@ public class CTCollectionLocalServiceImpl
 					(value1, value2) -> ListUtil.concat(value1, value2)));
 		}
 
+		Set<CTEntry> excludedPeerCTEntries = new HashSet<>();
+		Map<Long, List<CTEntry>> peerCTEntriesMap = new HashMap<>();
+		Map<Long, Set<CTEntry>> relatedCTEntriesSets = new HashMap<>();
+
+		relatedCTEntriesMap.forEach(
+			(key, value) -> relatedCTEntriesSets.put(
+				key, new HashSet<>(value)));
+
 		for (CTEntry ctEntry : ctEntries) {
-			List<CTEntry> peerCTEntries = _ctEntryLocalService.getCTEntries(
-				ctCollectionId, ctEntry.getModelClassNameId());
+			List<CTEntry> peerCTEntries = peerCTEntriesMap.computeIfAbsent(
+				ctEntry.getModelClassNameId(),
+				modelClassNameId -> _ctEntryLocalService.getCTEntries(
+					ctCollectionId, modelClassNameId));
 
 			for (CTEntry peerCTEntry : peerCTEntries) {
-				List<CTEntry> relatedCTEntries = relatedCTEntriesMap.get(
+				if (excludedPeerCTEntries.contains(peerCTEntry)) {
+					continue;
+				}
+
+				Set<CTEntry> relatedCTEntries = relatedCTEntriesSets.get(
 					peerCTEntry.getModelClassNameId());
 
 				if ((relatedCTEntries != null) &&
@@ -794,17 +808,28 @@ public class CTCollectionLocalServiceImpl
 					continue;
 				}
 
+				excludedPeerCTEntries.add(peerCTEntry);
+
 				Map<Long, List<CTEntry>> peerRelatedCTEntriesMap =
 					_getRelatedCTEntriesMap(
 						ctCollection, peerCTEntry.getModelClassNameId(),
 						peerCTEntry.getModelClassPK());
 
 				peerRelatedCTEntriesMap.forEach(
-					(key1, peerRelatedCTEntries) ->
+					(key1, peerRelatedCTEntries) -> {
 						relatedCTEntriesMap.computeIfPresent(
 							key1,
 							(key2, currentCTEntries) -> ListUtil.remove(
-								currentCTEntries, peerRelatedCTEntries)));
+								currentCTEntries, peerRelatedCTEntries));
+						relatedCTEntriesSets.computeIfPresent(
+							key1,
+							(key2, currentCTEntries) -> {
+								currentCTEntries.removeAll(
+									peerRelatedCTEntries);
+
+								return currentCTEntries;
+							});
+					});
 			}
 		}
 
@@ -1009,6 +1034,23 @@ public class CTCollectionLocalServiceImpl
 					" is read only");
 		}
 
+		for (CTCollection ctCollection :
+				new CTCollection[] {fromCTCollection, toCTCollection}) {
+
+			if (!_ctSchemaVersionLocalService.isLatestCTSchemaVersion(
+					ctCollection.getSchemaVersionId())) {
+
+				throw new CTLocalizedException(
+					StringBundler.concat(
+						"Unable to move changes because ",
+						ctCollection.getName(),
+						" is out of date with the current release"),
+					"unable-to-move-changes-because-x-is-out-of-date-with-" +
+						"the-current-release",
+					ctCollection.getName());
+			}
+		}
+
 		Map<Long, List<CTEntry>> relatedCTEntriesMap = getRelatedCTEntriesMap(
 			fromCTCollection.getCtCollectionId(), ctEntries);
 
@@ -1032,7 +1074,8 @@ public class CTCollectionLocalServiceImpl
 
 			_moveCTEntries(
 				fromCTCollection.getCompanyId(), fromCTCollectionId,
-				toCTCollectionId, entry.getKey(), entry.getValue());
+				toCTCollectionId, entry.getKey(),
+				ListUtil.unique(entry.getValue()));
 		}
 
 		relatedCTEntries = getRelatedCTEntries(
