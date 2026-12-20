@@ -13,6 +13,7 @@ import com.liferay.change.tracking.internal.CTServiceRegistry;
 import com.liferay.change.tracking.internal.background.task.display.CTPublishBackgroundTaskDisplay;
 import com.liferay.change.tracking.internal.configuration.CTEntityCacheConfiguration;
 import com.liferay.change.tracking.internal.helper.CTTableMapperHelper;
+import com.liferay.change.tracking.internal.notification.CTPublicationNotifier;
 import com.liferay.change.tracking.internal.notification.CTUserNotificationSender;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTEntry;
@@ -97,8 +98,10 @@ public class CTPublishBackgroundTaskExecutor
 	public BackgroundTaskResult execute(BackgroundTask backgroundTask)
 		throws Exception {
 
+		BackgroundTaskResult backgroundTaskResult = null;
+
 		try {
-			return TransactionInvokerUtil.invoke(
+			backgroundTaskResult = TransactionInvokerUtil.invoke(
 				_transactionConfig, () -> _execute(backgroundTask));
 		}
 		catch (Throwable throwable) {
@@ -108,6 +111,10 @@ public class CTPublishBackgroundTaskExecutor
 
 			throw new Exception(throwable);
 		}
+
+		_notifyPublished(backgroundTask);
+
+		return backgroundTaskResult;
 	}
 
 	@Override
@@ -148,6 +155,9 @@ public class CTPublishBackgroundTaskExecutor
 					"showConflicts", showConflicts
 				),
 				_getPublicationRolesUserIds(ctCollection, showConflicts));
+
+			_ctPublicationNotifier.sendPublishEvent(
+				backgroundTask, ctCollection, exception);
 		}
 		catch (PortalException portalException) {
 			if (_log.isDebugEnabled()) {
@@ -355,6 +365,26 @@ public class CTPublishBackgroundTaskExecutor
 		return ArrayUtil.toLongArray(userIds);
 	}
 
+	private void _notifyPublished(BackgroundTask backgroundTask) {
+		try {
+			CTCollection ctCollection =
+				_ctCollectionLocalService.getCTCollection(
+					MapUtil.getLong(
+						backgroundTask.getTaskContextMap(), "ctCollectionId"));
+
+			_ctPublicationNotifier.sendPublishEvent(
+				backgroundTask, ctCollection, null);
+
+			_ctPublicationNotifier.notifyPublished(ctCollection);
+		}
+		catch (Exception exception) {
+			_log.error(
+				"Unable to send publish notifications for background task " +
+					backgroundTask.getBackgroundTaskId(),
+				exception);
+		}
+	}
+
 	private static final Log _log = LogFactoryUtil.getLog(
 		CTPublishBackgroundTaskExecutor.class);
 
@@ -373,6 +403,9 @@ public class CTPublishBackgroundTaskExecutor
 
 	@Reference
 	private CTEntryPersistence _ctEntryPersistence;
+
+	@Reference
+	private CTPublicationNotifier _ctPublicationNotifier;
 
 	@Reference
 	private CTSchemaVersionLocalService _ctSchemaVersionLocalService;

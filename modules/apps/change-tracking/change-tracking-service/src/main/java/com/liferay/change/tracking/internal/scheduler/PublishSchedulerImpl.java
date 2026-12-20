@@ -5,6 +5,7 @@
 
 package com.liferay.change.tracking.internal.scheduler;
 
+import com.liferay.change.tracking.configuration.CTNotificationConfiguration;
 import com.liferay.change.tracking.constants.CTActionKeys;
 import com.liferay.change.tracking.constants.CTDestinationNames;
 import com.liferay.change.tracking.model.CTCollection;
@@ -16,6 +17,7 @@ import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.messaging.Message;
@@ -28,6 +30,7 @@ import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
+import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 
 import java.util.Date;
@@ -150,6 +153,10 @@ public class PublishSchedulerImpl implements PublishScheduler {
 		_schedulerEngineHelper.delete(
 			jobName, CTDestinationNames.CT_COLLECTION_SCHEDULED_PUBLISH,
 			StorageType.PERSISTED);
+		_schedulerEngineHelper.delete(
+			jobName,
+			CTDestinationNames.CT_COLLECTION_SCHEDULED_PUBLISH_REMINDER,
+			StorageType.PERSISTED);
 	}
 
 	private String _getSchedulerJobName(CTCollection ctCollection) {
@@ -201,7 +208,50 @@ public class PublishSchedulerImpl implements PublishScheduler {
 				null, 0, null),
 			StorageType.PERSISTED, String.valueOf(ctCollectionId),
 			CTDestinationNames.CT_COLLECTION_SCHEDULED_PUBLISH, message);
+
+		_scheduleReminder(ctCollection, startDate);
 	}
+
+	private void _scheduleReminder(CTCollection ctCollection, Date startDate)
+		throws PortalException {
+
+		CTNotificationConfiguration ctNotificationConfiguration =
+			_configurationProvider.getCompanyConfiguration(
+				CTNotificationConfiguration.class, ctCollection.getCompanyId());
+
+		int leadTime =
+			ctNotificationConfiguration.scheduledPublicationReminderLeadTime();
+
+		if (leadTime <= 0) {
+			return;
+		}
+
+		Date reminderDate = new Date(
+			startDate.getTime() - (leadTime * Time.MINUTE));
+
+		if (!reminderDate.after(new Date())) {
+			return;
+		}
+
+		Message message = new Message();
+
+		message.put("companyId", ctCollection.getCompanyId());
+		message.put("ctCollectionId", ctCollection.getCtCollectionId());
+		message.put("scheduledDate", startDate.getTime());
+
+		_schedulerEngineHelper.schedule(
+			_triggerFactory.createTrigger(
+				_getSchedulerJobName(ctCollection),
+				CTDestinationNames.CT_COLLECTION_SCHEDULED_PUBLISH_REMINDER,
+				reminderDate, null, 0, null),
+			StorageType.PERSISTED,
+			String.valueOf(ctCollection.getCtCollectionId()),
+			CTDestinationNames.CT_COLLECTION_SCHEDULED_PUBLISH_REMINDER,
+			message);
+	}
+
+	@Reference
+	private ConfigurationProvider _configurationProvider;
 
 	@Reference
 	private CTCollectionLocalService _ctCollectionLocalService;
