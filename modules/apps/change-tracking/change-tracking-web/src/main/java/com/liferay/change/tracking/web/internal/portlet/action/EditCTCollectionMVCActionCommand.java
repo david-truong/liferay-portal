@@ -6,10 +6,13 @@
 package com.liferay.change.tracking.web.internal.portlet.action;
 
 import com.liferay.change.tracking.constants.CTPortletKeys;
+import com.liferay.change.tracking.exception.CTLocalizedException;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTPreferences;
+import com.liferay.change.tracking.review.CTReviewManager;
 import com.liferay.change.tracking.service.CTCollectionService;
 import com.liferay.change.tracking.service.CTPreferencesLocalService;
+import com.liferay.change.tracking.web.internal.util.CTReviewRulesUtil;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.exception.ModelListenerException;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -22,6 +25,7 @@ import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.ResourceBundleUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
 
@@ -62,6 +66,12 @@ public class EditCTCollectionMVCActionCommand extends BaseMVCActionCommand {
 
 		try {
 			if (ctCollectionId > 0) {
+				if (ParamUtil.getBoolean(actionRequest, "updateReviewRules")) {
+					_ctReviewManager.updateCTReviewRules(
+						ctCollectionId,
+						CTReviewRulesUtil.getCTReviewRules(actionRequest));
+				}
+
 				_ctCollectionService.updateCTCollection(
 					themeDisplay.getUserId(), ctCollectionId, name,
 					description);
@@ -83,6 +93,14 @@ public class EditCTCollectionMVCActionCommand extends BaseMVCActionCommand {
 				_ctPreferencesLocalService.updateCTPreferences(ctPreferences);
 
 				ctCollectionId = ctCollection.getCtCollectionId();
+
+				long ctCollectionTemplateId = ParamUtil.getLong(
+					actionRequest, "ctCollectionTemplateId");
+
+				if (ctCollectionTemplateId > 0) {
+					_ctReviewManager.updateCTCollectionTemplateId(
+						ctCollectionId, ctCollectionTemplateId);
+				}
 			}
 
 			JSONPortletResponseUtil.writeJSON(
@@ -94,8 +112,20 @@ public class EditCTCollectionMVCActionCommand extends BaseMVCActionCommand {
 				));
 		}
 		catch (Exception exception) {
-			if (exception instanceof ModelListenerException ||
-				exception instanceof PortalException) {
+			if (exception instanceof CTLocalizedException) {
+				CTLocalizedException ctLocalizedException =
+					(CTLocalizedException)exception;
+
+				JSONPortletResponseUtil.writeJSON(
+					actionRequest, actionResponse,
+					JSONUtil.put(
+						"errorMessage",
+						ctLocalizedException.formatMessage(
+							ResourceBundleUtil.getBundle(
+								themeDisplay.getLocale(), getClass()))));
+			}
+			else if (exception instanceof ModelListenerException ||
+					 exception instanceof PortalException) {
 
 				JSONPortletResponseUtil.writeJSON(
 					actionRequest, actionResponse,
@@ -124,6 +154,9 @@ public class EditCTCollectionMVCActionCommand extends BaseMVCActionCommand {
 
 	@Reference
 	private CTPreferencesLocalService _ctPreferencesLocalService;
+
+	@Reference
+	private CTReviewManager _ctReviewManager;
 
 	@Reference
 	private Language _language;

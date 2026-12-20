@@ -90,6 +90,8 @@ portletDisplay.setURLBack(redirect);
 			).put(
 				"revertingPublication", revert
 			).put(
+				"reviewRules", request.getAttribute(CTWebKeys.REVIEW_RULES_REACT_DATA)
+			).put(
 				"saveButtonLabel", LanguageUtil.get(request, saveButtonLabel)
 			).put(
 				"showTemplates", showTemplates

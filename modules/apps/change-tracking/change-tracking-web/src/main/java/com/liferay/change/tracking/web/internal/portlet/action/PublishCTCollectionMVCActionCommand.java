@@ -7,8 +7,10 @@ package com.liferay.change.tracking.web.internal.portlet.action;
 
 import com.liferay.change.tracking.constants.CTConstants;
 import com.liferay.change.tracking.constants.CTPortletKeys;
+import com.liferay.change.tracking.exception.CTLocalizedException;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTPreferences;
+import com.liferay.change.tracking.review.CTReviewManager;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTCollectionService;
 import com.liferay.change.tracking.service.CTPreferencesLocalService;
@@ -33,6 +35,7 @@ import com.liferay.portal.kernel.util.WebKeys;
 import jakarta.portlet.ActionRequest;
 import jakarta.portlet.ActionResponse;
 import jakarta.portlet.PortletRequest;
+import jakarta.portlet.PortletURL;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -59,6 +62,30 @@ public class PublishCTCollectionMVCActionCommand extends BaseMVCActionCommand {
 
 		ThemeDisplay themeDisplay = (ThemeDisplay)actionRequest.getAttribute(
 			WebKeys.THEME_DISPLAY);
+
+		try {
+			_ctReviewManager.checkPublish(
+				ctCollectionId, themeDisplay.getUserId());
+		}
+		catch (CTLocalizedException ctLocalizedException) {
+			SessionErrors.add(
+				actionRequest, CTLocalizedException.class,
+				ctLocalizedException);
+
+			hideDefaultErrorMessage(actionRequest);
+
+			sendRedirect(
+				actionRequest, actionResponse,
+				PortletURLBuilder.create(
+					_getPortletURL(actionRequest, themeDisplay)
+				).setMVCRenderCommandName(
+					"/change_tracking/view_changes"
+				).setParameter(
+					"ctCollectionId", ctCollectionId
+				).buildString());
+
+			return;
+		}
 
 		if (FeatureFlagManagerUtil.isEnabled(
 				themeDisplay.getCompanyId(), "LPD-39203")) {
@@ -117,16 +144,21 @@ public class PublishCTCollectionMVCActionCommand extends BaseMVCActionCommand {
 		sendRedirect(
 			actionRequest, actionResponse,
 			PortletURLBuilder.create(
-				_portal.getControlPanelPortletURL(
-					actionRequest,
-					_groupLocalService.getGroup(
-						themeDisplay.getCompanyId(),
-						GroupConstants.CONTROL_PANEL),
-					CTPortletKeys.PUBLICATIONS, 0, 0,
-					PortletRequest.RENDER_PHASE)
+				_getPortletURL(actionRequest, themeDisplay)
 			).setMVCRenderCommandName(
 				"/change_tracking/view_history"
 			).buildString());
+	}
+
+	private PortletURL _getPortletURL(
+			ActionRequest actionRequest, ThemeDisplay themeDisplay)
+		throws PortalException {
+
+		return _portal.getControlPanelPortletURL(
+			actionRequest,
+			_groupLocalService.getGroup(
+				themeDisplay.getCompanyId(), GroupConstants.CONTROL_PANEL),
+			CTPortletKeys.PUBLICATIONS, 0, 0, PortletRequest.RENDER_PHASE);
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(
@@ -140,6 +172,9 @@ public class PublishCTCollectionMVCActionCommand extends BaseMVCActionCommand {
 
 	@Reference
 	private CTPreferencesLocalService _ctPreferencesLocalService;
+
+	@Reference
+	private CTReviewManager _ctReviewManager;
 
 	@Reference
 	private GroupLocalService _groupLocalService;

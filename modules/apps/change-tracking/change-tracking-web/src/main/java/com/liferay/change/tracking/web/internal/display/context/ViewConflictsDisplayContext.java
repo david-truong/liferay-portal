@@ -70,7 +70,8 @@ public class ViewConflictsDisplayContext {
 		CTEntryLocalService ctEntryLocalService,
 		CTSettingsConfigurationHelper ctSettingsConfigurationHelper,
 		boolean hasUnapprovedChanges, Language language, Portal portal,
-		RenderRequest renderRequest, RenderResponse renderResponse) {
+		RenderRequest renderRequest, RenderResponse renderResponse,
+		String reviewErrorMessage) {
 
 		_activeCtCollectionId = activeCtCollectionId;
 		_conflictInfoMap = conflictInfoMap;
@@ -84,6 +85,7 @@ public class ViewConflictsDisplayContext {
 		_portal = portal;
 		_renderRequest = renderRequest;
 		_renderResponse = renderResponse;
+		_reviewErrorMessage = reviewErrorMessage;
 
 		_httpServletRequest = portal.getHttpServletRequest(renderRequest);
 		_themeDisplay = (ThemeDisplay)renderRequest.getAttribute(
@@ -163,6 +165,8 @@ public class ViewConflictsDisplayContext {
 			"redirect", getRedirect()
 		).put(
 			"resolvedConflicts", resolvedConflictsJSONArray
+		).put(
+			"reviewErrorMessage", _reviewErrorMessage
 		).put(
 			"schedule", ParamUtil.getBoolean(_renderRequest, "schedule")
 		).put(
@@ -541,6 +545,7 @@ public class ViewConflictsDisplayContext {
 	private final Portal _portal;
 	private final RenderRequest _renderRequest;
 	private final RenderResponse _renderResponse;
+	private final String _reviewErrorMessage;
 	private final ThemeDisplay _themeDisplay;
 
 }
