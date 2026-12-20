@@ -7,6 +7,7 @@ package com.liferay.change.tracking.web.internal.portlet.action;
 
 import com.liferay.change.tracking.constants.CTConstants;
 import com.liferay.change.tracking.constants.CTPortletKeys;
+import com.liferay.change.tracking.exception.CTPublishBlockedException;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTPreferences;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
@@ -33,6 +34,7 @@ import com.liferay.portal.kernel.util.WebKeys;
 import jakarta.portlet.ActionRequest;
 import jakarta.portlet.ActionResponse;
 import jakarta.portlet.PortletRequest;
+import jakarta.portlet.PortletURL;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -60,9 +62,10 @@ public class PublishCTCollectionMVCActionCommand extends BaseMVCActionCommand {
 		ThemeDisplay themeDisplay = (ThemeDisplay)actionRequest.getAttribute(
 			WebKeys.THEME_DISPLAY);
 
-		if (FeatureFlagManagerUtil.isEnabled(
-				themeDisplay.getCompanyId(), "LPD-39203")) {
+		boolean instantPublish = FeatureFlagManagerUtil.isEnabled(
+			themeDisplay.getCompanyId(), "LPD-39203");
 
+		if (instantPublish) {
 			try {
 				_ctPreferencesLocalService.resetCTPreferences(ctCollectionId);
 
@@ -103,6 +106,29 @@ public class PublishCTCollectionMVCActionCommand extends BaseMVCActionCommand {
 			_ctCollectionService.publishCTCollection(
 				themeDisplay.getUserId(), ctCollectionId);
 		}
+		catch (CTPublishBlockedException ctPublishBlockedException) {
+			if (instantPublish) {
+				_ctPreferencesLocalService.resetCTPreferences(ctCollectionId);
+			}
+
+			SessionErrors.add(
+				actionRequest, ctPublishBlockedException.getClass());
+
+			hideDefaultErrorMessage(actionRequest);
+
+			sendRedirect(
+				actionRequest, actionResponse,
+				PortletURLBuilder.create(
+					_getControlPanelPortletURL(
+						actionRequest, themeDisplay.getCompanyId())
+				).setMVCRenderCommandName(
+					"/change_tracking/view_conflicts"
+				).setParameter(
+					"ctCollectionId", ctCollectionId
+				).buildString());
+
+			return;
+		}
 		catch (PortalException portalException) {
 			SessionErrors.add(actionRequest, portalException.getClass());
 		}
@@ -117,16 +143,22 @@ public class PublishCTCollectionMVCActionCommand extends BaseMVCActionCommand {
 		sendRedirect(
 			actionRequest, actionResponse,
 			PortletURLBuilder.create(
-				_portal.getControlPanelPortletURL(
-					actionRequest,
-					_groupLocalService.getGroup(
-						themeDisplay.getCompanyId(),
-						GroupConstants.CONTROL_PANEL),
-					CTPortletKeys.PUBLICATIONS, 0, 0,
-					PortletRequest.RENDER_PHASE)
+				_getControlPanelPortletURL(
+					actionRequest, themeDisplay.getCompanyId())
 			).setMVCRenderCommandName(
 				"/change_tracking/view_history"
 			).buildString());
+	}
+
+	private PortletURL _getControlPanelPortletURL(
+			ActionRequest actionRequest, long companyId)
+		throws PortalException {
+
+		return _portal.getControlPanelPortletURL(
+			actionRequest,
+			_groupLocalService.getGroup(
+				companyId, GroupConstants.CONTROL_PANEL),
+			CTPortletKeys.PUBLICATIONS, 0, 0, PortletRequest.RENDER_PHASE);
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

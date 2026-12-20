@@ -6,7 +6,9 @@
 package com.liferay.change.tracking.web.internal.portlet.action;
 
 import com.liferay.change.tracking.constants.CTPortletKeys;
+import com.liferay.change.tracking.exception.CTPublishBlockedException;
 import com.liferay.change.tracking.scheduler.PublishScheduler;
+import com.liferay.change.tracking.web.internal.util.PublishBlockerUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.Language;
@@ -82,6 +84,19 @@ public class SchedulePublicationMVCActionCommand
 
 			_publishScheduler.schedulePublish(
 				ctCollectionId, themeDisplay.getUserId(), publishDate);
+		}
+		catch (CTPublishBlockedException ctPublishBlockedException) {
+			hideDefaultErrorMessage(actionRequest);
+
+			JSONPortletResponseUtil.writeJSON(
+				actionRequest, actionResponse,
+				JSONUtil.put(
+					"publishBlockers",
+					PublishBlockerUtil.toJSONArray(
+						themeDisplay.getLocale(),
+						ctPublishBlockedException.getPublishBlockers())));
+
+			throw ctPublishBlockedException;
 		}
 		catch (PortalException portalException) {
 			if (_log.isWarnEnabled()) {
