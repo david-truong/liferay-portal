@@ -49,6 +49,7 @@ import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.change.tracking.CTService;
 import com.liferay.portal.kernel.service.persistence.change.tracking.CTPersistence;
 import com.liferay.portal.kernel.transaction.Propagation;
+import com.liferay.portal.kernel.transaction.TransactionCallbackUtil;
 import com.liferay.portal.kernel.transaction.TransactionConfig;
 import com.liferay.portal.kernel.transaction.TransactionInvokerUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
@@ -102,6 +103,16 @@ public class CTPublishBackgroundTaskExecutor
 				_transactionConfig, () -> _execute(backgroundTask));
 		}
 		catch (Throwable throwable) {
+			try (SafeCloseable safeCloseable =
+					CTCollectionThreadLocal.
+						setProductionModeWithSafeCloseable()) {
+
+				_ctServiceRegistry.onPublishFailure(
+					MapUtil.getLong(
+						backgroundTask.getTaskContextMap(), "ctCollectionId"),
+					throwable);
+			}
+
 			if (throwable instanceof Exception exception) {
 				throw exception;
 			}
@@ -327,7 +338,23 @@ public class CTPublishBackgroundTaskExecutor
 
 		_ctCollectionLocalService.updateCTCollection(latestCTCollection);
 
-		_ctServiceRegistry.onAfterPublish(ctCollectionId);
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setProductionModeWithSafeCloseable()) {
+
+			_ctServiceRegistry.onAfterPublish(ctCollectionId);
+		}
+
+		TransactionCallbackUtil.registerCommitCallback(
+			() -> {
+				try (SafeCloseable safeCloseable =
+						CTCollectionThreadLocal.
+							setProductionModeWithSafeCloseable()) {
+
+					_ctServiceRegistry.onAfterPublishCommit(ctCollectionId);
+				}
+
+				return null;
+			});
 
 		return BackgroundTaskResult.SUCCESS;
 	}
