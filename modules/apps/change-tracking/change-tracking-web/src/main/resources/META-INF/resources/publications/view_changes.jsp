@@ -29,6 +29,20 @@ renderResponse.setTitle(LanguageUtil.get(request, "review-changes"));
 		/>
 	</div>
 
+	<c:if test="<%= GetterUtil.getBoolean(request.getAttribute(CTWebKeys.SPLIT_RECOMMENDED)) %>">
+		<clay:alert
+			displayType="info"
+		>
+			<liferay-ui:message key="this-publication-is-large-and-may-be-easier-to-review-and-publish-in-smaller-parts" />
+
+			<clay:link
+				cssClass="alert-link"
+				href="<%= viewChangesDisplayContext.getSplitURL() %>"
+				label="split-publication"
+			/>
+		</clay:alert>
+	</c:if>
+
 	<div>
 		<react:component
 			module="{ChangeTrackingOverview} from change-tracking-web"

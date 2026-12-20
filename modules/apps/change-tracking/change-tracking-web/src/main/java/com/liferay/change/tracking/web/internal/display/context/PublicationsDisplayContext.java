@@ -377,7 +377,7 @@ public class PublicationsDisplayContext {
 	}
 
 	public List<FDSActionDropdownItem> getFDSActionDropdownItems() {
-		return ListUtil.fromArray(
+		List<FDSActionDropdownItem> fdsActionDropdownItems = ListUtil.fromArray(
 			new FDSActionDropdownItem(
 				PortletURLBuilder.createActionURL(
 					_renderResponse
@@ -497,6 +497,41 @@ public class PublicationsDisplayContext {
 				"change", "publish",
 				_language.get(_httpServletRequest, "publish"), "get", "publish",
 				null));
+
+		if (!FeatureFlagManagerUtil.isEnabled("LPD-20183")) {
+			return fdsActionDropdownItems;
+		}
+
+		fdsActionDropdownItems.add(
+			new FDSActionDropdownItem(
+				PortletURLBuilder.createRenderURL(
+					_renderResponse
+				).setMVCRenderCommandName(
+					"/change_tracking/view_split_ct_collection"
+				).setRedirect(
+					_themeDisplay.getURLCurrent()
+				).setParameter(
+					"ctCollectionId", "{id}"
+				).buildString(),
+				"cut", "split-publication",
+				_language.get(_httpServletRequest, "split-publication"), "get",
+				"update", null));
+		fdsActionDropdownItems.add(
+			new FDSActionDropdownItem(
+				PortletURLBuilder.createRenderURL(
+					_renderResponse
+				).setMVCRenderCommandName(
+					"/change_tracking/view_merge_ct_collection"
+				).setRedirect(
+					_themeDisplay.getURLCurrent()
+				).setParameter(
+					"ctCollectionId", "{id}"
+				).buildString(),
+				"merge", "merge-into",
+				_language.get(_httpServletRequest, "merge-into"), "get",
+				"update", null));
+
+		return fdsActionDropdownItems;
 	}
 
 	public String getStatusLabel(int status) {

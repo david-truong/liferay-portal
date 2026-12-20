@@ -756,6 +756,18 @@ public class ViewChangesDisplayContext {
 		return _reactData;
 	}
 
+	public String getSplitURL() {
+		return PortletURLBuilder.createRenderURL(
+			_renderResponse
+		).setMVCRenderCommandName(
+			"/change_tracking/view_split_ct_collection"
+		).setRedirect(
+			_themeDisplay.getURLCurrent()
+		).setParameter(
+			"ctCollectionId", _ctCollection.getCtCollectionId()
+		).buildString();
+	}
+
 	public Map<String, Object> getToolbarReactData() throws Exception {
 		if (_toolbarReactData != null) {
 			return _toolbarReactData;
@@ -1334,6 +1346,37 @@ public class ViewChangesDisplayContext {
 						"symbolLeft", "reset"
 					)
 				);
+
+				if (FeatureFlagManagerUtil.isEnabled("LPD-20183")) {
+					jsonArray.put(
+						JSONUtil.put(
+							"href", getSplitURL()
+						).put(
+							"label",
+							_language.get(
+								_httpServletRequest, "split-publication")
+						).put(
+							"symbolLeft", "cut"
+						)
+					).put(
+						JSONUtil.put(
+							"href",
+							PublicationsPortletURLUtil.getHref(
+								_renderResponse.createRenderURL(),
+								"mvcRenderCommandName",
+								"/change_tracking/view_merge_ct_collection",
+								"redirect", _themeDisplay.getURLCurrent(),
+								"ctCollectionId",
+								String.valueOf(
+									_ctCollection.getCtCollectionId()))
+						).put(
+							"label",
+							_language.get(_httpServletRequest, "merge-into")
+						).put(
+							"symbolLeft", "merge"
+						)
+					);
+				}
 			}
 		}
 
