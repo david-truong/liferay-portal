@@ -28,6 +28,7 @@ export default function ChangeTrackingChangeView({
 	spritemap,
 	typeNames,
 	userInfo,
+	viewHistoryURL,
 }) {
 	const CHANGE_TYPE_ADDITION = 0;
 	const CHANGE_TYPE_DELETION = 1;
@@ -384,6 +385,23 @@ export default function ChangeTrackingChangeView({
 		[moveChangesURL, setParameter]
 	);
 
+	const getViewHistoryURL = useCallback(
+		(node) => {
+			if (!viewHistoryURL) {
+				return null;
+			}
+
+			const url = setParameter(
+				viewHistoryURL,
+				'classNameId',
+				node.modelClassNameId
+			);
+
+			return setParameter(url, 'classPK', node.modelClassPK);
+		},
+		[setParameter, viewHistoryURL]
+	);
+
 	const onOpenSidePanelChange = () => {
 		setOpenSidePanel(!openSidePanel);
 	};
@@ -419,6 +437,7 @@ export default function ChangeTrackingChangeView({
 								showWorkflow={initialNode.showWorkflow}
 								spritemap={spritemap}
 								title={initialNode.title}
+								viewHistoryURL={getViewHistoryURL(initialNode)}
 								workflowStatus={initialNode.workflowStatus}
 							/>
 						) : (
