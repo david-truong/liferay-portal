@@ -121,7 +121,7 @@ export default function ChangeTrackingChangesToolbar({
 				)}
 
 				{renderToolbarAction(
-					'secondary',
+					'primary',
 					Liferay.Language.get('revert'),
 					'undo',
 					revertURL

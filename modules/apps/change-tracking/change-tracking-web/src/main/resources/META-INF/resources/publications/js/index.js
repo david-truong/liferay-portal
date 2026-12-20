@@ -22,4 +22,5 @@ export {default as ChangeTrackingRelatedEntriesView} from './views/ChangeTrackin
 export {default as ChangeTrackingRelationshipsView} from './views/ChangeTrackingRelationshipsView';
 export {default as ChangeTrackingRenderView} from './views/ChangeTrackingRenderView';
 export {default as ChangeTrackingRescheduleView} from './views/ChangeTrackingRescheduleView';
+export {default as ChangeTrackingRevertView} from './views/ChangeTrackingRevertView';
 export {default as PublicationTemplateEditView} from './views/PublicationTemplateEditView';
