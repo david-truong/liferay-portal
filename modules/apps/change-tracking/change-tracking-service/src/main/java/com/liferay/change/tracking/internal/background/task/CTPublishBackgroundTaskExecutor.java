@@ -5,10 +5,9 @@
 
 package com.liferay.change.tracking.internal.background.task;
 
-import com.liferay.change.tracking.conflict.ConflictInfo;
 import com.liferay.change.tracking.constants.CTConstants;
 import com.liferay.change.tracking.constants.PublicationRoleConstants;
-import com.liferay.change.tracking.exception.CTPublishConflictException;
+import com.liferay.change.tracking.exception.CTPublishBlockedException;
 import com.liferay.change.tracking.internal.CTServiceRegistry;
 import com.liferay.change.tracking.internal.background.task.display.CTPublishBackgroundTaskDisplay;
 import com.liferay.change.tracking.internal.configuration.CTEntityCacheConfiguration;
@@ -16,11 +15,11 @@ import com.liferay.change.tracking.internal.helper.CTTableMapperHelper;
 import com.liferay.change.tracking.internal.notification.CTUserNotificationSender;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTEntry;
+import com.liferay.change.tracking.publish.PublishBlocker;
+import com.liferay.change.tracking.publish.PublishValidator;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTEntryLocalService;
-import com.liferay.change.tracking.service.CTSchemaVersionLocalService;
 import com.liferay.change.tracking.service.persistence.CTEntryPersistence;
-import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
@@ -60,7 +59,6 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 
 import java.io.Serializable;
 
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -123,7 +121,11 @@ public class CTPublishBackgroundTaskExecutor
 
 		boolean showConflicts = false;
 
-		if (exception instanceof CTPublishConflictException) {
+		if ((exception instanceof
+				CTPublishBlockedException ctPublishBlockedException) &&
+			ctPublishBlockedException.hasPublishBlocker(
+				PublishBlocker.TYPE_UNRESOLVED_CONFLICTS)) {
+
 			showConflicts = true;
 		}
 
@@ -181,15 +183,6 @@ public class CTPublishBackgroundTaskExecutor
 		CTCollection ctCollection = _ctCollectionLocalService.getCTCollection(
 			ctCollectionId);
 
-		if (!_ctSchemaVersionLocalService.isLatestCTSchemaVersion(
-				ctCollection.getSchemaVersionId())) {
-
-			throw new IllegalArgumentException(
-				StringBundler.concat(
-					"Unable to publish ", ctCollection.getName(),
-					" because it is out of date with the current release"));
-		}
-
 		try (SafeCloseable safeCloseable =
 				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
 					ctCollectionId)) {
@@ -197,35 +190,7 @@ public class CTPublishBackgroundTaskExecutor
 			_ctServiceRegistry.onBeforePublish(ctCollectionId);
 		}
 
-		Map<Long, List<ConflictInfo>> conflictInfosMap =
-			_ctCollectionLocalService.checkConflicts(ctCollection);
-
-		if (!conflictInfosMap.isEmpty()) {
-			List<ConflictInfo> unresolvedConflictInfos = new ArrayList<>();
-
-			for (Map.Entry<Long, List<ConflictInfo>> entry :
-					conflictInfosMap.entrySet()) {
-
-				unresolvedConflictInfos.addAll(
-					TransformUtil.transform(
-						entry.getValue(),
-						conflictInfo -> {
-							if (!conflictInfo.isResolved()) {
-								return conflictInfo;
-							}
-
-							return null;
-						}));
-			}
-
-			if (!unresolvedConflictInfos.isEmpty()) {
-				throw new CTPublishConflictException(
-					StringBundler.concat(
-						"Unable to publish ", ctCollection.getName(),
-						" because of unresolved conflicts: ",
-						unresolvedConflictInfos));
-			}
-		}
+		_publishValidator.validate(ctCollection);
 
 		Map<Long, CTServicePublisher<?>> ctServicePublishers = new HashMap<>();
 
@@ -375,9 +340,6 @@ public class CTPublishBackgroundTaskExecutor
 	private CTEntryPersistence _ctEntryPersistence;
 
 	@Reference
-	private CTSchemaVersionLocalService _ctSchemaVersionLocalService;
-
-	@Reference
 	private CTServiceRegistry _ctServiceRegistry;
 
 	@Reference
@@ -387,6 +349,9 @@ public class CTPublishBackgroundTaskExecutor
 
 	@Reference
 	private MultiVMPool _multiVMPool;
+
+	@Reference
+	private PublishValidator _publishValidator;
 
 	@Reference
 	private RoleLocalService _roleLocalService;

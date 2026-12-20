@@ -6,12 +6,17 @@
 package com.liferay.change.tracking.internal.background.task.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.change.tracking.constants.CTConstants;
 import com.liferay.change.tracking.model.CTCollection;
+import com.liferay.change.tracking.model.CTEntry;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTCollectionService;
+import com.liferay.change.tracking.service.CTEntryLocalService;
+import com.liferay.change.tracking.service.CTProcessLocalService;
 import com.liferay.document.library.kernel.model.DLFolder;
 import com.liferay.document.library.test.util.DLTestUtil;
 import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.configuration.test.util.ConfigurationTestUtil;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.cluster.ClusterExecutorUtil;
@@ -19,6 +24,7 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
+import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.test.log.LogCapture;
@@ -95,6 +101,45 @@ public class CTPublishBackgroundTaskExecutorTest {
 		}
 	}
 
+	@Test
+	public void testExecuteWithPublishBlockers() throws Exception {
+		CTEntry ctEntry = _ctEntryLocalService.createCTEntry(
+			RandomTestUtil.nextLong());
+
+		ctEntry.setCompanyId(_ctCollection.getCompanyId());
+		ctEntry.setUserId(_ctCollection.getUserId());
+		ctEntry.setCtCollectionId(_ctCollection.getCtCollectionId());
+		ctEntry.setModelClassNameId(RandomTestUtil.nextLong());
+		ctEntry.setModelClassPK(RandomTestUtil.nextLong());
+		ctEntry.setChangeType(CTConstants.CT_CHANGE_TYPE_ADDITION);
+
+		ctEntry = _ctEntryLocalService.addCTEntry(ctEntry);
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.background.task.internal.messaging." +
+					"BackgroundTaskMessageListener",
+				LoggerTestUtil.ERROR)) {
+
+			_ctProcessLocalService.addCTProcess(
+				TestPropsValues.getUserId(), _ctCollection.getCtCollectionId());
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
+
+			LogEntry logEntry = logEntries.get(0);
+
+			Throwable throwable = logEntry.getThrowable();
+
+			Assert.assertEquals(
+				StringBundler.concat(
+					"Unable to publish ", _ctCollection.getName(),
+					" because service for ", ctEntry.getModelClassNameId(),
+					" is missing"),
+				throwable.getMessage());
+		}
+	}
+
 	private void _addDLFileEntries(int count) throws Exception {
 		try (SafeCloseable safeCloseable =
 				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
@@ -132,6 +177,12 @@ public class CTPublishBackgroundTaskExecutorTest {
 
 	@Inject
 	private CTCollectionService _ctCollectionService;
+
+	@Inject
+	private CTEntryLocalService _ctEntryLocalService;
+
+	@Inject
+	private CTProcessLocalService _ctProcessLocalService;
 
 	private Group _group;
 

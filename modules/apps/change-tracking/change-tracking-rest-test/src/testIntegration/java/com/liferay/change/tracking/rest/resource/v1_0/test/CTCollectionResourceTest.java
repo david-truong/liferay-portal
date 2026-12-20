@@ -7,6 +7,7 @@ package com.liferay.change.tracking.rest.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.change.tracking.exception.CTCollectionStatusException;
+import com.liferay.change.tracking.exception.CTPublishBlockedException;
 import com.liferay.change.tracking.model.CTPreferences;
 import com.liferay.change.tracking.rest.client.dto.v1_0.CTCollection;
 import com.liferay.change.tracking.rest.client.dto.v1_0.Status;
@@ -358,6 +359,11 @@ public class CTCollectionResourceTest extends BaseCTCollectionResourceTestCase {
 		CTCollection ctCollection =
 			testPostCTCollectionPublish_addCTCollection();
 
+		_assertHttpResponseProblem(
+			CTPublishBlockedException.class,
+			ctCollectionResource.postCTCollectionPublishHttpResponse(
+				ctCollection.getId()));
+
 		try (SafeCloseable safeCloseable =
 				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
 					ctCollection.getId())) {
@@ -502,7 +508,7 @@ public class CTCollectionResourceTest extends BaseCTCollectionResourceTestCase {
 			testPostCTCollectionByExternalReferenceCodeSchedulePublish_addCTCollection()
 		throws Exception {
 
-		return ctCollectionResource.postCTCollection(randomCTCollection());
+		return _addCTCollectionWithDDMStructure();
 	}
 
 	@Override
@@ -523,7 +529,7 @@ public class CTCollectionResourceTest extends BaseCTCollectionResourceTestCase {
 	protected CTCollection testPostCTCollectionSchedulePublish_addCTCollection()
 		throws Exception {
 
-		return ctCollectionResource.postCTCollection(randomCTCollection());
+		return _addCTCollectionWithDDMStructure();
 	}
 
 	@Override
@@ -531,6 +537,21 @@ public class CTCollectionResourceTest extends BaseCTCollectionResourceTestCase {
 		throws Exception {
 
 		return ctCollectionResource.postCTCollection(randomCTCollection());
+	}
+
+	private CTCollection _addCTCollectionWithDDMStructure() throws Exception {
+		CTCollection ctCollection = ctCollectionResource.postCTCollection(
+			randomCTCollection());
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					ctCollection.getId())) {
+
+			DDMStructureTestUtil.addStructure(
+				TestPropsValues.getGroupId(), JournalArticle.class.getName());
+		}
+
+		return ctCollection;
 	}
 
 	private void _assertCTCollectionActions(
