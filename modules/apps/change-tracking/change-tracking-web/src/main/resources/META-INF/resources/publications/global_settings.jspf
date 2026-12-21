@@ -88,10 +88,36 @@
 	</clay:sheet-section>
 </div>
 
+<div id="<portlet:namespace />reviewRules">
+	<clay:sheet-section>
+		<h3 class="sheet-subtitle" id="<portlet:namespace />reviewRulesHeader"><liferay-ui:message key="review-rules" /></h3>
+
+		<div class="sheet-text" id="<portlet:namespace />reviewRulesHelp"><liferay-ui:message key="review-rules-help" /></div>
+
+		<div class="form-group">
+			<aui:input helpMessage="required-approvals-count-description" label="required-approvals-count" min="0" name="requiredApprovalsCount" onChange='<%= liferayPortletResponse.getNamespace() + "autoSave();" %>' type="number" value="<%= publicationsConfigurationDisplayContext.getRequiredApprovalsCount() %>" />
+		</div>
+
+		<div class="form-group">
+			<aui:input inlineLabel="right" label="allow-authors-to-approve-their-own-publications" labelCssClass="simple-toggle-switch" name="authorApprovalAllowed" onChange='<%= liferayPortletResponse.getNamespace() + "autoSave();" %>' type="toggle-switch" value="<%= publicationsConfigurationDisplayContext.isAuthorApprovalAllowed() %>" />
+		</div>
+
+		<div class="form-group">
+			<aui:input inlineLabel="right" label="allow-authors-to-publish-their-own-publications" labelCssClass="simple-toggle-switch" name="authorPublishAllowed" onChange='<%= liferayPortletResponse.getNamespace() + "autoSave();" %>' type="toggle-switch" value="<%= publicationsConfigurationDisplayContext.isAuthorPublishAllowed() %>" />
+		</div>
+	</clay:sheet-section>
+</div>
+
 <aui:script>
 	Liferay.Util.toggleBoxes(
 		'<portlet:namespace />enablePublications',
 		'<portlet:namespace />sandboxOnly',
+		<%= publicationsConfigurationDisplayContext.isPublicationsEnabled() ? false : null %>
+	);
+
+	Liferay.Util.toggleBoxes(
+		'<portlet:namespace />enablePublications',
+		'<portlet:namespace />reviewRules',
 		<%= publicationsConfigurationDisplayContext.isPublicationsEnabled() ? false : null %>
 	);
 

@@ -25,6 +25,22 @@ import com.liferay.portal.configuration.metatype.annotations.ExtendedObjectClass
 public interface CTSettingsConfiguration {
 
 	@Meta.AD(
+		deflt = "true",
+		description = "allow-authors-to-approve-their-own-publications-description",
+		name = "allow-authors-to-approve-their-own-publications",
+		required = false
+	)
+	public boolean authorApprovalAllowed();
+
+	@Meta.AD(
+		deflt = "true",
+		description = "allow-authors-to-publish-their-own-publications-description",
+		name = "allow-authors-to-publish-their-own-publications",
+		required = false
+	)
+	public boolean authorPublishAllowed();
+
+	@Meta.AD(
 		deflt = "false",
 		description = "automatic-friendly-url-conflict-resolution-enabled-description",
 		name = "automatic-friendly-url-conflict-resolution-enabled",
@@ -77,6 +93,12 @@ public interface CTSettingsConfiguration {
 	@ExtendedAttributeDefinition(featureFlagKey = "LPS-186360")
 	@Meta.AD(deflt = "false", name = "remote-enabled", required = false)
 	public boolean remoteEnabled();
+
+	@Meta.AD(
+		deflt = "0", description = "required-approvals-count-description",
+		min = "0", name = "required-approvals-count", required = false
+	)
+	public int requiredApprovalsCount();
 
 	@Meta.AD(deflt = "false", name = "sandbox-enabled", required = false)
 	public boolean sandboxEnabled();

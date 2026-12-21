@@ -8,6 +8,7 @@ import ClayDatePicker from '@clayui/date-picker';
 import {dateUtils, navigate} from 'frontend-js-web';
 import React from 'react';
 
+import PublishBlockersAlert from '../components/PublishBlockersAlert';
 import ChangeTrackingBaseScheduleView from './ChangeTrackingBaseScheduleView';
 
 class ChangeTrackingRescheduleView extends ChangeTrackingBaseScheduleView {
@@ -141,6 +142,11 @@ class ChangeTrackingRescheduleView extends ChangeTrackingBaseScheduleView {
 						</div>
 					</div>
 				</div>
+
+				<PublishBlockersAlert
+					publishBlockers={this.state.publishBlockers}
+					spritemap={this.spritemap}
+				/>
 
 				{this.state.formError && (
 					<ClayAlert
