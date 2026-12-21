@@ -1006,11 +1006,9 @@ public class ViewChangesDisplayContext {
 				return PortletURLBuilder.createRenderURL(
 					_renderResponse
 				).setMVCRenderCommandName(
-					"/change_tracking/undo_ct_collection"
+					"/change_tracking/view_revert"
 				).setParameter(
 					"ctCollectionId", _ctCollection.getCtCollectionId()
-				).setParameter(
-					"revert", true
 				).buildString();
 			}
 		).put(

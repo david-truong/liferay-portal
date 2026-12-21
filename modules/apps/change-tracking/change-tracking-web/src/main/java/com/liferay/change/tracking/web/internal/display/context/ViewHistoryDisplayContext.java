@@ -49,13 +49,11 @@ public class ViewHistoryDisplayContext {
 				PortletURLBuilder.createRenderURL(
 					_renderResponse
 				).setMVCRenderCommandName(
-					"/change_tracking/undo_ct_collection"
+					"/change_tracking/view_revert"
 				).setRedirect(
 					_themeDisplay.getURLCurrent()
 				).setParameter(
 					"ctCollectionId", "{ctCollectionId}"
-				).setParameter(
-					"revert", true
 				).buildString(),
 				"undo", "revert", _language.get(_httpServletRequest, "revert"),
 				"get", "revert", null),
