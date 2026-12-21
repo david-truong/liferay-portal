@@ -35,6 +35,7 @@ import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.BaseModel;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
+import com.liferay.portal.kernel.portlet.url.builder.ResourceURLBuilder;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -157,6 +158,15 @@ public class ViewConflictsDisplayContext {
 			"publishBlockers",
 			PublishBlockerUtil.toJSONArray(
 				_themeDisplay.getLocale(), _publishBlockers)
+		).put(
+			"publishPreviewURL",
+			() -> ResourceURLBuilder.createResourceURL(
+				_renderResponse
+			).setParameter(
+				"ctCollectionId", _ctCollection.getCtCollectionId()
+			).setResourceID(
+				"/change_tracking/get_publish_preview"
+			).buildString()
 		).put(
 			"publishURL",
 			() -> PortletURLBuilder.createActionURL(

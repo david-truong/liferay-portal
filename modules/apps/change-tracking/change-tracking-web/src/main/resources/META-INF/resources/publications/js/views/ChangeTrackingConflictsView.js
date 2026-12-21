@@ -17,6 +17,7 @@ import {dateUtils, navigate} from 'frontend-js-web';
 import React, {useState} from 'react';
 
 import PublishBlockersAlert from '../components/PublishBlockersAlert';
+import PublishPreview from '../components/PublishPreview';
 import ChangeTrackingBaseScheduleView from './ChangeTrackingBaseScheduleView';
 import ChangeTrackingRenderView from './ChangeTrackingRenderView';
 
@@ -30,6 +31,7 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 			learnLink,
 			learnResolvingConflictsLink,
 			publishBlockers,
+			publishPreviewURL,
 			publishURL,
 			redirect,
 			resolvedConflicts,
@@ -47,6 +49,7 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 		this.isEmpty = isEmpty;
 		this.learnLink = learnLink;
 		this.learnResolvingConflictsLink = learnResolvingConflictsLink;
+		this.publishPreviewURL = publishPreviewURL;
 		this.publishURL = publishURL;
 		this.redirect = redirect;
 		this.resolvedConflicts = resolvedConflicts;
@@ -224,6 +227,15 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 						</ClayPanel>
 					)}
 				</div>
+
+				{!this.isEmpty && this.publishPreviewURL && (
+					<div className="sheet-section">
+						<PublishPreview
+							publishPreviewURL={this.publishPreviewURL}
+							spritemap={this.spritemap}
+						/>
+					</div>
+				)}
 
 				{this.schedule && (
 					<div className="sheet-section">
