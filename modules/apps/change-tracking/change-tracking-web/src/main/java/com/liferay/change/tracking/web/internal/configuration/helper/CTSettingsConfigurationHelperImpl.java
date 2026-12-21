@@ -117,6 +117,12 @@ public class CTSettingsConfigurationHelperImpl
 			_getCTSettingsConfiguration(companyId);
 
 		properties.putIfAbsent(
+			"authorApprovalAllowed",
+			ctSettingsConfiguration.authorApprovalAllowed());
+		properties.putIfAbsent(
+			"authorPublishAllowed",
+			ctSettingsConfiguration.authorPublishAllowed());
+		properties.putIfAbsent(
 			"defaultCTCollectionTemplateId",
 			ctSettingsConfiguration.defaultCTCollectionTemplateId());
 		properties.putIfAbsent(
@@ -135,6 +141,9 @@ public class CTSettingsConfigurationHelperImpl
 			"remoteClientId", ctSettingsConfiguration.remoteClientId());
 		properties.putIfAbsent(
 			"remoteClientSecret", ctSettingsConfiguration.remoteClientSecret());
+		properties.putIfAbsent(
+			"requiredApprovalsCount",
+			ctSettingsConfiguration.requiredApprovalsCount());
 		properties.putIfAbsent(
 			"sandboxEnabled", ctSettingsConfiguration.sandboxEnabled());
 		properties.putIfAbsent(

@@ -9,6 +9,9 @@ import ClayForm, {ClaySelect} from '@clayui/form';
 import {fetch, navigate, objectToFormData, sub} from 'frontend-js-web';
 import React, {useState} from 'react';
 
+import ReviewRulesFields, {
+	getReviewRulesFormData,
+} from '../components/form/ReviewRulesFields';
 import TextField from '../components/form/TextField';
 import {showNotification} from '../util/util';
 
@@ -27,6 +30,7 @@ export default function ChangeTrackingCollectionEditView({
 	publicationName,
 	redirect,
 	revertingPublication,
+	reviewRules,
 	saveButtonLabel,
 	showTemplates,
 }) {
@@ -49,6 +53,9 @@ export default function ChangeTrackingCollectionEditView({
 	const [ctCollectionTemplateId, setCtCollectionTemplateId] = useState(
 		defaultCTCollectionTemplateId ? defaultCTCollectionTemplateId : 0
 	);
+	const [reviewRulesValues, setReviewRulesValues] = useState(
+		reviewRules ? reviewRules.values : null
+	);
 	const handleSubmit = (event) => {
 		event.preventDefault();
 
@@ -56,10 +63,17 @@ export default function ChangeTrackingCollectionEditView({
 
 		const bodyContent = objectToFormData({
 			[`${namespace}ctCollectionId`]: ctCollectionId,
+			[`${namespace}ctCollectionTemplateId`]: ctCollectionTemplateId,
 			[`${namespace}ctRemoteId`]: ctRemoteId,
 			[`${namespace}name`]: nameField,
 			[`${namespace}description`]: descriptionField,
 			[`${namespace}publishTime`]: publishTimeField,
+			...(reviewRulesValues
+				? {
+						...getReviewRulesFormData(namespace, reviewRulesValues),
+						[`${namespace}updateReviewRules`]: true,
+					}
+				: {}),
 		});
 
 		fetch(actionUrl, {
@@ -271,6 +285,23 @@ export default function ChangeTrackingCollectionEditView({
 					required={false}
 					validateLength={true}
 				/>
+
+				{reviewRulesValues && (
+					<fieldset className="publications-fieldset">
+						<legend className="fieldset-legend">
+							<span className="legend">
+								{Liferay.Language.get('review-rules')}
+							</span>
+						</legend>
+
+						<ReviewRulesFields
+							inherited={reviewRules.inherited}
+							namespace={namespace}
+							onChange={setReviewRulesValues}
+							values={reviewRulesValues}
+						/>
+					</fieldset>
+				)}
 
 				{revertingPublication && (
 					<fieldset className="publications-fieldset">

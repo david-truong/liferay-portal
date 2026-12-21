@@ -48,6 +48,7 @@ import com.liferay.change.tracking.service.persistence.CTPreferencesPersistence;
 import com.liferay.change.tracking.service.persistence.CTSchemaVersionPersistence;
 import com.liferay.change.tracking.spi.display.CTDisplayRenderer;
 import com.liferay.change.tracking.spi.resolver.ConstraintResolver;
+import com.liferay.json.storage.service.JSONStorageEntryLocalService;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
 import com.liferay.petra.function.transform.TransformUtil;
@@ -552,6 +553,14 @@ public class CTCollectionLocalServiceImpl
 
 		_ctMessagePersistence.removeByCtCollectionId(
 			ctCollection.getCtCollectionId());
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setProductionModeWithSafeCloseable()) {
+
+			_jsonStorageEntryLocalService.deleteJSONStorageEntries(
+				_classNameLocalService.getClassNameId(CTCollection.class),
+				ctCollection.getCtCollectionId());
+		}
 
 		Group group = _groupLocalService.fetchGroup(
 			ctCollection.getCompanyId(),
@@ -1865,6 +1874,9 @@ public class CTCollectionLocalServiceImpl
 
 	@Reference
 	private IndexerRegistry _indexerRegistry;
+
+	@Reference
+	private JSONStorageEntryLocalService _jsonStorageEntryLocalService;
 
 	@Reference
 	private ResourceLocalService _resourceLocalService;

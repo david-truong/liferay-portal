@@ -13,6 +13,7 @@ import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTCollectionTable;
 import com.liferay.change.tracking.model.CTEntry;
 import com.liferay.change.tracking.publish.PublishValidator;
+import com.liferay.change.tracking.review.CTReviewManager;
 import com.liferay.change.tracking.service.CTProcessLocalService;
 import com.liferay.change.tracking.service.base.CTCollectionServiceBaseImpl;
 import com.liferay.change.tracking.service.persistence.CTAutoResolutionInfoPersistence;
@@ -238,6 +239,8 @@ public class CTCollectionServiceImpl extends CTCollectionServiceBaseImpl {
 
 		_publishValidator.validate(ctCollection);
 
+		_ctReviewManager.checkPublish(ctCollectionId, getUserId());
+
 		_ctProcessLocalService.addCTProcess(userId, ctCollectionId);
 	}
 
@@ -354,6 +357,9 @@ public class CTCollectionServiceImpl extends CTCollectionServiceBaseImpl {
 
 	@Reference
 	private CTProcessLocalService _ctProcessLocalService;
+
+	@Reference
+	private CTReviewManager _ctReviewManager;
 
 	@Reference
 	private CustomSQL _customSQL;

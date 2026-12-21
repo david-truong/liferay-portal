@@ -33,6 +33,7 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 			publishURL,
 			redirect,
 			resolvedConflicts,
+			reviewErrorMessage,
 			schedule,
 			scheduleURL,
 			spritemap,
@@ -49,6 +50,7 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 		this.publishURL = publishURL;
 		this.redirect = redirect;
 		this.resolvedConflicts = resolvedConflicts;
+		this.reviewErrorMessage = reviewErrorMessage;
 		this.schedule = schedule;
 		this.scheduleURL = scheduleURL;
 		this.spritemap = spritemap;
@@ -66,6 +68,7 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 				!!publishBlockers.length ||
 				!!this.unresolvedConflicts.length ||
 				isEmpty ||
+				!!reviewErrorMessage ||
 				(this.hasUnapprovedChanges && !this.unapprovedChangesAllowed)
 					? true
 					: false,
@@ -116,6 +119,14 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 						/>
 					)}
 
+					{this.reviewErrorMessage && (
+						<ClayAlert
+							displayType="warning"
+							spritemap={this.spritemap}
+							title={this.reviewErrorMessage}
+						/>
+					)}
+
 					{!!this.unresolvedConflicts.length && (
 						<ClayAlert
 							displayType="warning"
@@ -141,6 +152,7 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 						(this.hasUnapprovedChanges &&
 							this.unapprovedChangesAllowed)) &&
 						!this.state.publishBlockers.length &&
+						!this.reviewErrorMessage &&
 						!this.unresolvedConflicts.length && (
 							<ClayAlert
 								displayType="success"

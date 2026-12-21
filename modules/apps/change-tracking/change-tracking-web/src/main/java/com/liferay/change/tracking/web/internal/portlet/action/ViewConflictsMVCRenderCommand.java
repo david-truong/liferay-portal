@@ -9,10 +9,12 @@ import com.liferay.change.tracking.configuration.helper.CTSettingsConfigurationH
 import com.liferay.change.tracking.conflict.ConflictInfo;
 import com.liferay.change.tracking.constants.CTConstants;
 import com.liferay.change.tracking.constants.CTPortletKeys;
+import com.liferay.change.tracking.exception.CTLocalizedException;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTPreferences;
 import com.liferay.change.tracking.publish.PublishBlocker;
 import com.liferay.change.tracking.publish.PublishValidator;
+import com.liferay.change.tracking.review.CTReviewManager;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTEntryLocalService;
 import com.liferay.change.tracking.service.CTPreferencesLocalService;
@@ -29,6 +31,7 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.ResourceBundleUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
@@ -132,6 +135,18 @@ public class ViewConflictsMVCRenderCommand implements MVCRenderCommand {
 					ctCollection);
 			}
 
+			String reviewErrorMessage = null;
+
+			try {
+				_ctReviewManager.checkPublish(
+					ctCollectionId, themeDisplay.getUserId());
+			}
+			catch (CTLocalizedException ctLocalizedException) {
+				reviewErrorMessage = ctLocalizedException.formatMessage(
+					ResourceBundleUtil.getBundle(
+						themeDisplay.getLocale(), getClass()));
+			}
+
 			renderRequest.setAttribute(
 				CTWebKeys.VIEW_CONFLICTS_DISPLAY_CONTEXT,
 				new ViewConflictsDisplayContext(
@@ -139,7 +154,7 @@ public class ViewConflictsMVCRenderCommand implements MVCRenderCommand {
 					_ctCollectionLocalService, _ctDisplayRendererRegistry,
 					_ctEntryLocalService, _ctSettingsConfigurationHelper,
 					hasUnapprovedChanges, _language, _portal, publishBlockers,
-					renderRequest, renderResponse));
+					renderRequest, renderResponse, reviewErrorMessage));
 
 			return "/publications/view_conflicts.jsp";
 		}
@@ -170,6 +185,9 @@ public class ViewConflictsMVCRenderCommand implements MVCRenderCommand {
 
 	@Reference
 	private CTPreferencesLocalService _ctPreferencesLocalService;
+
+	@Reference
+	private CTReviewManager _ctReviewManager;
 
 	@Reference
 	private CTSettingsConfigurationHelper _ctSettingsConfigurationHelper;
