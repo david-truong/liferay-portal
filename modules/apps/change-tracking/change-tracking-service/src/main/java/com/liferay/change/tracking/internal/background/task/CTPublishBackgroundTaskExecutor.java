@@ -292,7 +292,7 @@ public class CTPublishBackgroundTaskExecutor
 				ctServicePublisher.publish();
 
 				backgroundTaskStatus.setAttribute(
-					"percentage", ++i / ctServicePublishers.size());
+					"percentage", (double)++i / ctServicePublishers.size());
 			}
 		}
 

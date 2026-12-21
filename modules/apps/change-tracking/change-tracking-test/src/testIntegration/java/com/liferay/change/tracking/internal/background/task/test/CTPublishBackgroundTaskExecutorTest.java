@@ -13,14 +13,19 @@ import com.liferay.document.library.kernel.model.DLFolder;
 import com.liferay.document.library.test.util.DLTestUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.configuration.test.util.ConfigurationTestUtil;
+import com.liferay.portal.kernel.backgroundtask.BackgroundTaskExecutor;
+import com.liferay.portal.kernel.backgroundtask.BackgroundTaskStatus;
+import com.liferay.portal.kernel.backgroundtask.BackgroundTaskStatusRegistry;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.cluster.ClusterExecutorUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
+import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LogEntry;
 import com.liferay.portal.test.log.LoggerTestUtil;
@@ -28,6 +33,9 @@ import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 
+import java.io.Serializable;
+
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.After;
@@ -79,6 +87,29 @@ public class CTPublishBackgroundTaskExecutorTest {
 				"entityCacheThreshold", 2
 			).build());
 
+		List<Serializable> percentages = new ArrayList<>();
+
+		BackgroundTaskStatus backgroundTaskStatus = new BackgroundTaskStatus() {
+
+			@Override
+			public void setAttribute(String key, Serializable value) {
+				if (key.equals("percentage")) {
+					percentages.add(value);
+				}
+
+				super.setAttribute(key, value);
+			}
+
+		};
+
+		BackgroundTaskStatusRegistry backgroundTaskStatusRegistry =
+			ReflectionTestUtil.getAndSetFieldValue(
+				_backgroundTaskExecutor, "_backgroundTaskStatusRegistry",
+				ProxyUtil.newProxyInstance(
+					BackgroundTaskStatusRegistry.class.getClassLoader(),
+					new Class<?>[] {BackgroundTaskStatusRegistry.class},
+					(proxy, method, arguments) -> backgroundTaskStatus));
+
 		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
 				"com.liferay.change.tracking.internal.background.task." +
 					"CTPublishBackgroundTaskExecutor",
@@ -93,6 +124,21 @@ public class CTPublishBackgroundTaskExecutorTest {
 				logEntries.toString(),
 				_hasClearEntityCacheLogEntry(logEntries));
 		}
+		finally {
+			ReflectionTestUtil.setFieldValue(
+				_backgroundTaskExecutor, "_backgroundTaskStatusRegistry",
+				backgroundTaskStatusRegistry);
+		}
+
+		Assert.assertTrue(percentages.toString(), percentages.size() > 1);
+
+		List<Double> expectedPercentages = new ArrayList<>();
+
+		for (int i = 1; i <= percentages.size(); i++) {
+			expectedPercentages.add((double)i / percentages.size());
+		}
+
+		Assert.assertEquals(expectedPercentages, percentages);
 	}
 
 	private void _addDLFileEntries(int count) throws Exception {
@@ -123,6 +169,11 @@ public class CTPublishBackgroundTaskExecutorTest {
 	private static final String _CONFIGURATION_PID =
 		"com.liferay.change.tracking.internal.configuration." +
 			"CTEntityCacheConfiguration";
+
+	@Inject(
+		filter = "background.task.executor.class.name=com.liferay.change.tracking.internal.background.task.CTPublishBackgroundTaskExecutor"
+	)
+	private BackgroundTaskExecutor _backgroundTaskExecutor;
 
 	@DeleteAfterTestRun
 	private CTCollection _ctCollection;
