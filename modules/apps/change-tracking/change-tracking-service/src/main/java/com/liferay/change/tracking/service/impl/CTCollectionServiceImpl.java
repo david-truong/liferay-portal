@@ -12,6 +12,8 @@ import com.liferay.change.tracking.model.CTAutoResolutionInfo;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTCollectionTable;
 import com.liferay.change.tracking.model.CTEntry;
+import com.liferay.change.tracking.publish.PublishValidator;
+import com.liferay.change.tracking.review.CTReviewManager;
 import com.liferay.change.tracking.service.CTProcessLocalService;
 import com.liferay.change.tracking.service.base.CTCollectionServiceBaseImpl;
 import com.liferay.change.tracking.service.persistence.CTAutoResolutionInfoPersistence;
@@ -235,6 +237,10 @@ public class CTCollectionServiceImpl extends CTCollectionServiceBaseImpl {
 				"Change tracking collection is not a draft");
 		}
 
+		_publishValidator.validate(ctCollection);
+
+		_ctReviewManager.checkPublish(ctCollectionId, getUserId());
+
 		_ctProcessLocalService.addCTProcess(userId, ctCollectionId);
 	}
 
@@ -353,6 +359,9 @@ public class CTCollectionServiceImpl extends CTCollectionServiceBaseImpl {
 	private CTProcessLocalService _ctProcessLocalService;
 
 	@Reference
+	private CTReviewManager _ctReviewManager;
+
+	@Reference
 	private CustomSQL _customSQL;
 
 	@Reference
@@ -360,5 +369,8 @@ public class CTCollectionServiceImpl extends CTCollectionServiceBaseImpl {
 
 	@Reference(target = "(resource.name=" + CTConstants.RESOURCE_NAME + ")")
 	private PortletResourcePermission _portletResourcePermission;
+
+	@Reference
+	private PublishValidator _publishValidator;
 
 }

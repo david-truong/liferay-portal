@@ -11,11 +11,13 @@ import com.liferay.change.tracking.constants.CTConstants;
 import com.liferay.change.tracking.constants.CTPortletKeys;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTEntry;
+import com.liferay.change.tracking.publish.PublishBlocker;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTEntryLocalService;
 import com.liferay.change.tracking.spi.display.CTDisplayRenderer;
 import com.liferay.change.tracking.spi.display.CTDisplayRendererRegistry;
 import com.liferay.change.tracking.web.internal.util.PublicationsPortletURLUtil;
+import com.liferay.change.tracking.web.internal.util.PublishBlockerUtil;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.learn.LearnMessage;
 import com.liferay.learn.LearnMessageUtil;
@@ -33,6 +35,7 @@ import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.BaseModel;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
+import com.liferay.portal.kernel.portlet.url.builder.ResourceURLBuilder;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -70,7 +73,8 @@ public class ViewConflictsDisplayContext {
 		CTEntryLocalService ctEntryLocalService,
 		CTSettingsConfigurationHelper ctSettingsConfigurationHelper,
 		boolean hasUnapprovedChanges, Language language, Portal portal,
-		RenderRequest renderRequest, RenderResponse renderResponse) {
+		List<PublishBlocker> publishBlockers, RenderRequest renderRequest,
+		RenderResponse renderResponse, String reviewErrorMessage) {
 
 		_activeCtCollectionId = activeCtCollectionId;
 		_conflictInfoMap = conflictInfoMap;
@@ -82,8 +86,10 @@ public class ViewConflictsDisplayContext {
 		_hasUnapprovedChanges = hasUnapprovedChanges;
 		_language = language;
 		_portal = portal;
+		_publishBlockers = publishBlockers;
 		_renderRequest = renderRequest;
 		_renderResponse = renderResponse;
+		_reviewErrorMessage = reviewErrorMessage;
 
 		_httpServletRequest = portal.getHttpServletRequest(renderRequest);
 		_themeDisplay = (ThemeDisplay)renderRequest.getAttribute(
@@ -149,6 +155,19 @@ public class ViewConflictsDisplayContext {
 				);
 			}
 		).put(
+			"publishBlockers",
+			PublishBlockerUtil.toJSONArray(
+				_themeDisplay.getLocale(), _publishBlockers)
+		).put(
+			"publishPreviewURL",
+			() -> ResourceURLBuilder.createResourceURL(
+				_renderResponse
+			).setParameter(
+				"ctCollectionId", _ctCollection.getCtCollectionId()
+			).setResourceID(
+				"/change_tracking/get_publish_preview"
+			).buildString()
+		).put(
 			"publishURL",
 			() -> PortletURLBuilder.createActionURL(
 				_renderResponse
@@ -163,6 +182,8 @@ public class ViewConflictsDisplayContext {
 			"redirect", getRedirect()
 		).put(
 			"resolvedConflicts", resolvedConflictsJSONArray
+		).put(
+			"reviewErrorMessage", _reviewErrorMessage
 		).put(
 			"schedule", ParamUtil.getBoolean(_renderRequest, "schedule")
 		).put(
@@ -539,8 +560,10 @@ public class ViewConflictsDisplayContext {
 	private final HttpServletRequest _httpServletRequest;
 	private final Language _language;
 	private final Portal _portal;
+	private final List<PublishBlocker> _publishBlockers;
 	private final RenderRequest _renderRequest;
 	private final RenderResponse _renderResponse;
+	private final String _reviewErrorMessage;
 	private final ThemeDisplay _themeDisplay;
 
 }

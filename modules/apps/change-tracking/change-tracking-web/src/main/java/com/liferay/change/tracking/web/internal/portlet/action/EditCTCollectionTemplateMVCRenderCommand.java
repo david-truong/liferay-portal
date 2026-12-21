@@ -9,8 +9,10 @@ import com.liferay.change.tracking.configuration.CTSettingsConfiguration;
 import com.liferay.change.tracking.configuration.helper.CTSettingsConfigurationHelper;
 import com.liferay.change.tracking.constants.CTPortletKeys;
 import com.liferay.change.tracking.model.CTCollectionTemplate;
+import com.liferay.change.tracking.review.CTReviewManager;
 import com.liferay.change.tracking.service.CTCollectionTemplateLocalService;
 import com.liferay.change.tracking.web.internal.constants.CTWebKeys;
+import com.liferay.change.tracking.web.internal.util.CTReviewRulesUtil;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCRenderCommand;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
@@ -42,16 +44,24 @@ public class EditCTCollectionTemplateMVCRenderCommand
 	public String render(
 		RenderRequest renderRequest, RenderResponse renderResponse) {
 
+		ThemeDisplay themeDisplay = (ThemeDisplay)renderRequest.getAttribute(
+			WebKeys.THEME_DISPLAY);
+
 		long ctCollectionTemplateId = ParamUtil.getLong(
 			renderRequest, "ctCollectionTemplateId");
 
-		if (ctCollectionTemplateId == 0) {
-			return "/publications/edit_ct_collection_template.jsp";
-		}
-
 		try {
-			ThemeDisplay themeDisplay =
-				(ThemeDisplay)renderRequest.getAttribute(WebKeys.THEME_DISPLAY);
+			renderRequest.setAttribute(
+				CTWebKeys.REVIEW_RULES_REACT_DATA,
+				CTReviewRulesUtil.getReactData(
+					_ctReviewManager.getCTCollectionTemplateCTReviewRules(
+						ctCollectionTemplateId),
+					_ctReviewManager.getCompanyCTReviewRules(
+						themeDisplay.getCompanyId())));
+
+			if (ctCollectionTemplateId == 0) {
+				return "/publications/edit_ct_collection_template.jsp";
+			}
 
 			CTCollectionTemplate ctCollectionTemplate =
 				_ctCollectionTemplateLocalService.getCTCollectionTemplate(
@@ -101,6 +111,9 @@ public class EditCTCollectionTemplateMVCRenderCommand
 	)
 	private ModelResourcePermission<CTCollectionTemplate>
 		_ctCollectionTemplateModelResourcePermission;
+
+	@Reference
+	private CTReviewManager _ctReviewManager;
 
 	@Reference
 	private CTSettingsConfigurationHelper _ctSettingsConfigurationHelper;

@@ -23,6 +23,7 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.UserTable;
 import com.liferay.portal.kernel.module.service.Snapshot;
+import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.search.BooleanClause;
 import com.liferay.portal.kernel.search.BooleanClauseOccur;
 import com.liferay.portal.kernel.search.BooleanQuery;
@@ -39,6 +40,8 @@ import com.liferay.portal.search.searcher.SearchResponse;
 import com.liferay.portal.search.searcher.Searcher;
 import com.liferay.portal.search.sort.SortOrder;
 import com.liferay.portal.search.sort.Sorts;
+
+import jakarta.portlet.MimeResponse;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -277,6 +280,25 @@ public class DisplayContextUtil {
 		}
 
 		return userInfoJSONObject;
+	}
+
+	public static String getViewChangesURL(
+		long ctCollectionId, long groupId, MimeResponse mimeResponse,
+		long modelClassNameId, boolean showHideable) {
+
+		return PortletURLBuilder.createRenderURL(
+			mimeResponse
+		).setMVCRenderCommandName(
+			"/change_tracking/view_changes"
+		).setParameter(
+			"ctCollectionId", ctCollectionId
+		).setParameter(
+			"groupId", groupId
+		).setParameter(
+			"modelClassNameId", modelClassNameId
+		).setParameter(
+			"showHideable", showHideable
+		).buildString();
 	}
 
 	private DisplayContextUtil() {

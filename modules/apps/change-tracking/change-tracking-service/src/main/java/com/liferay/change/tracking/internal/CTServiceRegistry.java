@@ -143,6 +143,22 @@ public class CTServiceRegistry {
 		}
 	}
 
+	public void onAfterPublishCommit(long ctCollectionId) {
+		for (CTEventListener ctEventListener : _serviceTrackerList) {
+			try {
+				ctEventListener.onAfterPublishCommit(ctCollectionId);
+			}
+			catch (Exception exception) {
+				_log.error(
+					StringBundler.concat(
+						"On after publish commit callback failure for change ",
+						"tracking collection ", ctCollectionId, " by ",
+						ctEventListener),
+					exception);
+			}
+		}
+	}
+
 	public void onBeforePublish(long ctCollectionId) {
 		for (CTEventListener ctEventListener : _serviceTrackerList) {
 			try {
@@ -171,6 +187,22 @@ public class CTServiceRegistry {
 						"tracking collection ", ctCollectionId, " by ",
 						ctEventListener),
 					ctEventException);
+			}
+		}
+	}
+
+	public void onPublishFailure(long ctCollectionId, Throwable throwable) {
+		for (CTEventListener ctEventListener : _serviceTrackerList) {
+			try {
+				ctEventListener.onPublishFailure(ctCollectionId, throwable);
+			}
+			catch (Exception exception) {
+				_log.error(
+					StringBundler.concat(
+						"On publish failure callback failure for change ",
+						"tracking collection ", ctCollectionId, " by ",
+						ctEventListener),
+					exception);
 			}
 		}
 	}

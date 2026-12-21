@@ -386,19 +386,10 @@ public class ViewChangesDisplayContext {
 				typeNameAndCountJSONArray.put(
 					JSONUtil.put(
 						"href",
-						PortletURLBuilder.createRenderURL(
-							_renderResponse
-						).setMVCRenderCommandName(
-							"/change_tracking/view_changes"
-						).setParameter(
-							"ctCollectionId", _ctCollection.getCtCollectionId()
-						).setParameter(
-							"groupId", siteName.getKey()
-						).setParameter(
-							"modelClassNameId", entry.getKey()
-						).setParameter(
-							"showHideable", showHideable
-						).buildString()
+						DisplayContextUtil.getViewChangesURL(
+							_ctCollection.getCtCollectionId(),
+							siteName.getKey(), _renderResponse, entry.getKey(),
+							showHideable)
 					).put(
 						"label",
 						StringBundler.concat(
