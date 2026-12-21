@@ -16,6 +16,7 @@ import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTEntryLocalService;
 import com.liferay.change.tracking.spi.display.CTDisplayRenderer;
 import com.liferay.change.tracking.spi.display.CTDisplayRendererRegistry;
+import com.liferay.change.tracking.web.internal.security.permission.resource.CTCollectionPermission;
 import com.liferay.change.tracking.web.internal.util.PublicationsPortletURLUtil;
 import com.liferay.change.tracking.web.internal.util.PublishBlockerUtil;
 import com.liferay.journal.model.JournalArticle;
@@ -25,6 +26,8 @@ import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.change.tracking.sql.CTSQLModeThreadLocal;
+import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -36,6 +39,7 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.BaseModel;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.portlet.url.builder.ResourceURLBuilder;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -253,6 +257,45 @@ public class ViewConflictsDisplayContext {
 			_renderResponse
 		).setMVCRenderCommandName(
 			"/change_tracking/view_changes"
+		).setParameter(
+			"ctCollectionId", _ctCollection.getCtCollectionId()
+		).buildString();
+	}
+
+	public String getSplitURL() throws PortalException {
+		if (!FeatureFlagManagerUtil.isEnabled("LPD-20183") ||
+			!_ctCollection.isInProgress() ||
+			!CTCollectionPermission.contains(
+				_themeDisplay.getPermissionChecker(), _ctCollection,
+				ActionKeys.UPDATE)) {
+
+			return null;
+		}
+
+		int unresolvedConflictsCount = 0;
+
+		for (List<ConflictInfo> conflictInfos : _conflictInfoMap.values()) {
+			for (ConflictInfo conflictInfo : conflictInfos) {
+				if (!conflictInfo.isResolved()) {
+					unresolvedConflictsCount++;
+				}
+			}
+		}
+
+		if ((unresolvedConflictsCount == 0) ||
+			(unresolvedConflictsCount >=
+				_ctEntryLocalService.getCTCollectionCTEntriesCount(
+					_ctCollection.getCtCollectionId()))) {
+
+			return null;
+		}
+
+		return PortletURLBuilder.createRenderURL(
+			_renderResponse
+		).setMVCRenderCommandName(
+			"/change_tracking/view_split_ct_collection"
+		).setRedirect(
+			_themeDisplay.getURLCurrent()
 		).setParameter(
 			"ctCollectionId", _ctCollection.getCtCollectionId()
 		).buildString();

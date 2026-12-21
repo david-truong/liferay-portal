@@ -8,6 +8,7 @@ package com.liferay.change.tracking.web.internal.portlet.action;
 import com.liferay.change.tracking.closure.CTClosureFactory;
 import com.liferay.change.tracking.constants.CTConstants;
 import com.liferay.change.tracking.constants.CTPortletKeys;
+import com.liferay.change.tracking.helper.CTCollectionSplitHelper;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTPreferences;
 import com.liferay.change.tracking.review.CTReviewManager;
@@ -25,6 +26,7 @@ import com.liferay.change.tracking.web.internal.display.context.PublicationsDisp
 import com.liferay.change.tracking.web.internal.display.context.ViewChangesDisplayContext;
 import com.liferay.change.tracking.web.internal.helper.PublicationHelper;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -121,6 +123,17 @@ public class ViewChangesMVCRenderCommand implements MVCRenderCommand {
 			renderRequest.setAttribute(
 				CTWebKeys.VIEW_CHANGES_DISPLAY_CONTEXT,
 				viewChangesDisplayContext);
+
+			if (FeatureFlagManagerUtil.isEnabled("LPD-20183") &&
+				_ctCollectionModelResourcePermission.contains(
+					themeDisplay.getPermissionChecker(), ctCollection,
+					ActionKeys.UPDATE) &&
+				_ctCollectionSplitHelper.isSplitRecommended(
+					ctCollection.getCtCollectionId())) {
+
+				renderRequest.setAttribute(
+					CTWebKeys.SPLIT_RECOMMENDED, Boolean.TRUE);
+			}
 		}
 		catch (PortalException portalException) {
 			if (_log.isWarnEnabled()) {
@@ -163,6 +176,9 @@ public class ViewChangesMVCRenderCommand implements MVCRenderCommand {
 	)
 	private ModelResourcePermission<CTCollection>
 		_ctCollectionModelResourcePermission;
+
+	@Reference
+	private CTCollectionSplitHelper _ctCollectionSplitHelper;
 
 	@Reference
 	private CTDisplayRendererRegistry _ctDisplayRendererRegistry;

@@ -18,12 +18,28 @@ renderResponse.setTitle(StringBundler.concat(LanguageUtil.get(request, schedule 
 
 portletDisplay.setShowBackIcon(true);
 portletDisplay.setURLBack(viewConflictsDisplayContext.getRedirect());
+
+String splitURL = viewConflictsDisplayContext.getSplitURL();
 %>
 
 <clay:container-fluid
 	cssClass="container-form-lg publications-conflicts-container"
 	fullWidth="<%= true %>"
 >
+	<c:if test="<%= Validator.isNotNull(splitURL) %>">
+		<clay:alert
+			displayType="info"
+		>
+			<liferay-ui:message key="you-can-split-the-changes-that-do-not-conflict-into-a-separate-publication-and-publish-them-now" />
+
+			<clay:link
+				cssClass="alert-link"
+				href="<%= splitURL %>"
+				label="split-publication"
+			/>
+		</clay:alert>
+	</c:if>
+
 	<react:component
 		module="{ChangeTrackingConflictsView} from change-tracking-web"
 		props="<%= viewConflictsDisplayContext.getReactData() %>"
