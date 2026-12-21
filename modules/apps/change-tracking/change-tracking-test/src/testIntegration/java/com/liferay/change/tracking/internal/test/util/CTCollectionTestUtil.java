@@ -10,6 +10,8 @@ import com.liferay.change.tracking.service.CTCollectionLocalServiceUtil;
 import com.liferay.change.tracking.service.CTCollectionServiceUtil;
 import com.liferay.document.library.kernel.model.DLFileEntryMetadata;
 import com.liferay.dynamic.data.mapping.test.util.DDMStructureTestUtil;
+import com.liferay.journal.constants.JournalFolderConstants;
+import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.model.JournalFolder;
 import com.liferay.journal.service.JournalFolderLocalServiceUtil;
 import com.liferay.journal.test.util.JournalFolderFixture;
@@ -78,6 +80,32 @@ public class CTCollectionTestUtil {
 		ctCollection.setStatus(WorkflowConstants.STATUS_INCOMPLETE);
 
 		return CTCollectionLocalServiceUtil.updateCTCollection(ctCollection);
+	}
+
+	public static CTCollection createCTCollectionWithResolvedConflict(User user)
+		throws Exception {
+
+		Group group = GroupTestUtil.addGroup();
+
+		JournalArticle journalArticle = JournalTestUtil.addArticle(
+			group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		CTCollection ctCollection =
+			CTCollectionLocalServiceUtil.addCTCollection(
+				null, TestPropsValues.getCompanyId(), user.getUserId(), 0,
+				RandomTestUtil.randomString(), null);
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					ctCollection.getCtCollectionId())) {
+
+			JournalTestUtil.updateArticle(journalArticle);
+		}
+
+		JournalTestUtil.updateArticle(journalArticle);
+
+		return ctCollection;
 	}
 
 	public static void publishCTCollectionWithError(long ctCollectionId)

@@ -28,6 +28,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 
 import ExperienceDropdown from '../components/ExperienceDropdown';
 import ShadowDomContainer from '../components/ShadowDomContainer';
+import ViewHistoryButton from '../components/ViewHistoryButton';
 import {WorkflowStatusLabel} from '../components/WorkflowStatusLabel';
 import ChangeTrackingWorkflowView from './ChangeTrackingWorkflowView';
 
@@ -201,6 +202,7 @@ export default function ChangeTrackingRenderView({
 	showWorkflow,
 	spritemap,
 	title,
+	viewHistoryURL,
 	workflowStatus,
 }) {
 	const CHANGE_TYPE_ADDED = 'added';
@@ -1715,6 +1717,16 @@ export default function ChangeTrackingRenderView({
 							/>
 						</div>
 					</div>
+
+					{viewHistoryURL ? (
+						<div className="autofit-col">
+							<ViewHistoryButton
+								namespace={namespace}
+								spritemap={spritemap}
+								viewHistoryURL={viewHistoryURL}
+							/>
+						</div>
+					) : null}
 
 					{renderDropdownMenu()}
 				</div>
