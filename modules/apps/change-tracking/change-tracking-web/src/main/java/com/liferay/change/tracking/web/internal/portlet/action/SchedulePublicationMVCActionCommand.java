@@ -6,7 +6,10 @@
 package com.liferay.change.tracking.web.internal.portlet.action;
 
 import com.liferay.change.tracking.constants.CTPortletKeys;
+import com.liferay.change.tracking.exception.CTLocalizedException;
+import com.liferay.change.tracking.exception.CTPublishBlockedException;
 import com.liferay.change.tracking.scheduler.PublishScheduler;
+import com.liferay.change.tracking.web.internal.util.PublishBlockerUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.Language;
@@ -19,6 +22,7 @@ import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.ResourceBundleUtil;
 import com.liferay.portal.kernel.util.WebKeys;
 
 import jakarta.portlet.ActionRequest;
@@ -83,6 +87,19 @@ public class SchedulePublicationMVCActionCommand
 			_publishScheduler.schedulePublish(
 				ctCollectionId, themeDisplay.getUserId(), publishDate);
 		}
+		catch (CTPublishBlockedException ctPublishBlockedException) {
+			hideDefaultErrorMessage(actionRequest);
+
+			JSONPortletResponseUtil.writeJSON(
+				actionRequest, actionResponse,
+				JSONUtil.put(
+					"publishBlockers",
+					PublishBlockerUtil.toJSONArray(
+						themeDisplay.getLocale(),
+						ctPublishBlockedException.getPublishBlockers())));
+
+			throw ctPublishBlockedException;
+		}
 		catch (PortalException portalException) {
 			if (_log.isWarnEnabled()) {
 				_log.warn(portalException);
@@ -90,13 +107,22 @@ public class SchedulePublicationMVCActionCommand
 
 			hideDefaultErrorMessage(actionRequest);
 
+			String errorMessage = _language.get(
+				_portal.getHttpServletRequest(actionRequest),
+				"an-unexpected-error-occurred");
+
+			if (portalException instanceof CTLocalizedException) {
+				CTLocalizedException ctLocalizedException =
+					(CTLocalizedException)portalException;
+
+				errorMessage = ctLocalizedException.formatMessage(
+					ResourceBundleUtil.getBundle(
+						themeDisplay.getLocale(), getClass()));
+			}
+
 			JSONPortletResponseUtil.writeJSON(
 				actionRequest, actionResponse,
-				JSONUtil.put(
-					"error",
-					_language.get(
-						_portal.getHttpServletRequest(actionRequest),
-						"an-unexpected-error-occurred")));
+				JSONUtil.put("error", errorMessage));
 
 			throw portalException;
 		}

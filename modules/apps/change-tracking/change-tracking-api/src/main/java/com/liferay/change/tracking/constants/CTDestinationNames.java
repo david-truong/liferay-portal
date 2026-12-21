@@ -10,8 +10,14 @@ package com.liferay.change.tracking.constants;
  */
 public class CTDestinationNames {
 
+	public static final String CT_COLLECTION_PUBLISH_EVENT =
+		"liferay/ct_collection_publish_event";
+
 	public static final String CT_COLLECTION_SCHEDULED_PUBLISH =
 		"liferay/ct_collection_scheduled_publish";
+
+	public static final String CT_COLLECTION_SCHEDULED_PUBLISH_REMINDER =
+		"liferay/ct_collection_scheduled_publish_reminder";
 
 	public static final String CT_ENTRY_REINDEX = "liferay/ct_entry_reindex";
 

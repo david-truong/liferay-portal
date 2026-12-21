@@ -10,6 +10,9 @@ import {fetch, navigate, objectToFormData} from 'frontend-js-web';
 import React, {useState} from 'react';
 
 import CollapsablePanel from '../components/form/CollapsablePanel';
+import ReviewRulesFields, {
+	getReviewRulesFormData,
+} from '../components/form/ReviewRulesFields';
 import TextField from '../components/form/TextField';
 import {ManageCollaborators} from '../components/manage-collaborators-modal/ManageCollaborators';
 import {showNotification} from '../util/util';
@@ -29,6 +32,7 @@ export default function PublicationTemplateEditView({
 	publicationDescription,
 	publicationName,
 	redirect,
+	reviewRules,
 	saveButtonLabel,
 	tokens,
 }) {
@@ -47,6 +51,9 @@ export default function PublicationTemplateEditView({
 		useState(publicationDescription);
 	const [publicationNameField, setPublicationNameField] =
 		useState(publicationName);
+	const [reviewRulesValues, setReviewRulesValues] = useState(
+		reviewRules.values
+	);
 
 	const [showModal, setShowModal] = useState(false);
 
@@ -75,6 +82,7 @@ export default function PublicationTemplateEditView({
 				defaultCTCollectionTemplateField,
 			[`${namespace}defaultSandboxCTCollectionTemplate`]:
 				defaultSandboxCTCollectionTemplateField,
+			...getReviewRulesFormData(namespace, reviewRulesValues),
 		});
 
 		fetch(actionUrl, {
@@ -258,6 +266,20 @@ export default function PublicationTemplateEditView({
 						</ClayButton>
 					}
 					{...collaboratorsProps}
+				/>
+			</CollapsablePanel>
+
+			<CollapsablePanel
+				helpTooltip={Liferay.Language.get(
+					'publication-template-review-rules-help'
+				)}
+				title={Liferay.Language.get('review-rules')}
+			>
+				<ReviewRulesFields
+					inherited={reviewRules.inherited}
+					namespace={namespace}
+					onChange={setReviewRulesValues}
+					values={reviewRulesValues}
 				/>
 			</CollapsablePanel>
 

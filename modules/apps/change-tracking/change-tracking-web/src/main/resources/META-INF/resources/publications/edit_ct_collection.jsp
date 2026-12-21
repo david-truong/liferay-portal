@@ -20,18 +20,7 @@ String name = StringPool.BLANK;
 String saveButtonLabel = "create";
 boolean showTemplates = true;
 
-boolean revert = ParamUtil.getBoolean(request, "revert");
-
-if (revert) {
-	actionName = "/change_tracking/undo_ct_collection";
-	ctCollectionId = ctCollection.getCtCollectionId();
-	name = StringBundler.concat(LanguageUtil.get(request, "revert"), " \"", ctCollection.getName(), "\"");
-	saveButtonLabel = "revert-and-create-publication";
-	showTemplates = false;
-
-	renderResponse.setTitle(LanguageUtil.get(resourceBundle, "revert"));
-}
-else if (ctCollection != null) {
+if (ctCollection != null) {
 	ctCollectionId = ctCollection.getCtCollectionId();
 	description = ctCollection.getDescription();
 	name = ctCollection.getName();
@@ -88,7 +77,7 @@ portletDisplay.setURLBack(redirect);
 			).put(
 				"redirect", redirect
 			).put(
-				"revertingPublication", revert
+				"reviewRules", request.getAttribute(CTWebKeys.REVIEW_RULES_REACT_DATA)
 			).put(
 				"saveButtonLabel", LanguageUtil.get(request, saveButtonLabel)
 			).put(

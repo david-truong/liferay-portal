@@ -11,6 +11,7 @@ import com.liferay.change.tracking.constants.CTPortletKeys;
 import com.liferay.change.tracking.helper.CTCollectionSplitHelper;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTPreferences;
+import com.liferay.change.tracking.review.CTReviewManager;
 import com.liferay.change.tracking.scheduler.PublishScheduler;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTEntryLocalService;
@@ -20,6 +21,7 @@ import com.liferay.change.tracking.service.CTSchemaVersionLocalService;
 import com.liferay.change.tracking.spi.display.CTDisplayRendererRegistry;
 import com.liferay.change.tracking.web.internal.constants.CTWebKeys;
 import com.liferay.change.tracking.web.internal.display.BasePersistenceRegistry;
+import com.liferay.change.tracking.web.internal.display.context.PublicationReviewDisplayContext;
 import com.liferay.change.tracking.web.internal.display.context.PublicationsDisplayContext;
 import com.liferay.change.tracking.web.internal.display.context.ViewChangesDisplayContext;
 import com.liferay.change.tracking.web.internal.helper.PublicationHelper;
@@ -114,6 +116,11 @@ public class ViewChangesMVCRenderCommand implements MVCRenderCommand {
 					_workflowInstanceLinkLocalService, _workflowTaskManager);
 
 			renderRequest.setAttribute(
+				CTWebKeys.PUBLICATION_REVIEW_DISPLAY_CONTEXT,
+				new PublicationReviewDisplayContext(
+					ctCollection, _ctReviewManager, httpServletRequest,
+					_language, _userLocalService));
+			renderRequest.setAttribute(
 				CTWebKeys.VIEW_CHANGES_DISPLAY_CONTEXT,
 				viewChangesDisplayContext);
 
@@ -184,6 +191,9 @@ public class ViewChangesMVCRenderCommand implements MVCRenderCommand {
 
 	@Reference
 	private CTRemoteLocalService _ctRemoteLocalService;
+
+	@Reference
+	private CTReviewManager _ctReviewManager;
 
 	@Reference
 	private CTSchemaVersionLocalService _ctSchemaVersionLocalService;

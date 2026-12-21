@@ -19,7 +19,25 @@ else {
 }
 
 renderResponse.setTitle(LanguageUtil.get(request, "review-changes"));
+
+CTLocalizedException ctLocalizedException = null;
+
+if (MultiSessionErrors.contains(liferayPortletRequest, CTLocalizedException.class.getName())) {
+	ctLocalizedException = (CTLocalizedException)MultiSessionErrors.get(liferayPortletRequest, CTLocalizedException.class.getName());
+}
 %>
+
+<c:if test="<%= ctLocalizedException != null %>">
+	<aui:script>
+		Liferay.Util.openToast({
+			autoClose: 10000,
+			message:
+				'<%= HtmlUtil.escapeJS(ctLocalizedException.formatMessage(resourceBundle)) %>',
+			title: '<liferay-ui:message key="error" />:',
+			type: 'danger',
+		});
+	</aui:script>
+</c:if>
 
 <div class="publications-view-changes-wrapper">
 	<div>
@@ -42,6 +60,17 @@ renderResponse.setTitle(LanguageUtil.get(request, "review-changes"));
 			/>
 		</clay:alert>
 	</c:if>
+
+	<%
+	PublicationReviewDisplayContext publicationReviewDisplayContext = (PublicationReviewDisplayContext)request.getAttribute(CTWebKeys.PUBLICATION_REVIEW_DISPLAY_CONTEXT);
+	%>
+
+	<div>
+		<react:component
+			module="{PublicationReview} from change-tracking-web"
+			props="<%= publicationReviewDisplayContext.getReactData(renderResponse) %>"
+		/>
+	</div>
 
 	<div>
 		<react:component

@@ -10,10 +10,12 @@ import com.liferay.change.tracking.constants.CTPortletKeys;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTCollectionTemplate;
 import com.liferay.change.tracking.model.CTRemote;
+import com.liferay.change.tracking.review.CTReviewManager;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTCollectionTemplateLocalService;
 import com.liferay.change.tracking.service.CTRemoteLocalService;
 import com.liferay.change.tracking.web.internal.constants.CTWebKeys;
+import com.liferay.change.tracking.web.internal.util.CTReviewRulesUtil;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONSerializer;
@@ -42,8 +44,7 @@ import org.osgi.service.component.annotations.Reference;
 	property = {
 		"jakarta.portlet.name=" + CTPortletKeys.PUBLICATIONS,
 		"mvc.command.name=/change_tracking/add_ct_collection",
-		"mvc.command.name=/change_tracking/edit_ct_collection",
-		"mvc.command.name=/change_tracking/undo_ct_collection"
+		"mvc.command.name=/change_tracking/edit_ct_collection"
 	},
 	service = MVCRenderCommand.class
 )
@@ -64,6 +65,20 @@ public class EditCTCollectionMVCRenderCommand implements MVCRenderCommand {
 				_ctCollectionModelResourcePermission.check(
 					themeDisplay.getPermissionChecker(), ctCollectionId,
 					ActionKeys.UPDATE);
+
+				if (!ParamUtil.getBoolean(renderRequest, "revert") &&
+					_ctCollectionModelResourcePermission.contains(
+						themeDisplay.getPermissionChecker(), ctCollectionId,
+						ActionKeys.PERMISSIONS)) {
+
+					renderRequest.setAttribute(
+						CTWebKeys.REVIEW_RULES_REACT_DATA,
+						CTReviewRulesUtil.getReactData(
+							_ctReviewManager.getCTCollectionCTReviewRules(
+								ctCollectionId),
+							_ctReviewManager.getInheritedCTReviewRules(
+								ctCollectionId)));
+				}
 			}
 		}
 		catch (Exception exception) {
@@ -158,6 +173,9 @@ public class EditCTCollectionMVCRenderCommand implements MVCRenderCommand {
 		target = "(model.class.name=com.liferay.change.tracking.model.CTRemote)"
 	)
 	private ModelResourcePermission<CTRemote> _ctRemoteModelResourcePermission;
+
+	@Reference
+	private CTReviewManager _ctReviewManager;
 
 	@Reference
 	private CTSettingsConfigurationHelper _ctSettingsConfigurationHelper;

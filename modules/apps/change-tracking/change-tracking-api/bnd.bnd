@@ -12,6 +12,9 @@ Export-Package:\
 	com.liferay.change.tracking.mapping,\
 	com.liferay.change.tracking.model,\
 	com.liferay.change.tracking.on.demand.user.ticket.generator,\
+	com.liferay.change.tracking.publish,\
+	com.liferay.change.tracking.publish.preview,\
+	com.liferay.change.tracking.review,\
 	com.liferay.change.tracking.scheduler,\
 	com.liferay.change.tracking.service,\
 	com.liferay.change.tracking.service.persistence,\

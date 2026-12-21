@@ -58,10 +58,10 @@ public class CTConflictCheckerDispatchTaskExecutor
 		actionableDynamicQuery.setCompanyId(dispatchTrigger.getCompanyId());
 		actionableDynamicQuery.setPerformActionMethod(
 			(CTCollection ctCollection) -> {
-				Map<Long, List<ConflictInfo>> conflictMap =
-					_ctCollectionLocalService.checkConflicts(ctCollection);
+				if (!_hasUnresolvedConflicts(
+						_ctCollectionLocalService.checkConflicts(
+							ctCollection))) {
 
-				if (conflictMap.isEmpty()) {
 					return;
 				}
 
@@ -97,6 +97,20 @@ public class CTConflictCheckerDispatchTaskExecutor
 	@Override
 	public boolean isHiddenInUI() {
 		return true;
+	}
+
+	private boolean _hasUnresolvedConflicts(
+		Map<Long, List<ConflictInfo>> conflictInfosMap) {
+
+		for (List<ConflictInfo> conflictInfos : conflictInfosMap.values()) {
+			for (ConflictInfo conflictInfo : conflictInfos) {
+				if (!conflictInfo.isResolved()) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	@Reference

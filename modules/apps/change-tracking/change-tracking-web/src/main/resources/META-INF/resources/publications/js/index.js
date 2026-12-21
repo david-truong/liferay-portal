@@ -7,6 +7,7 @@ export {default as ChangeTrackingIndicator} from './components/ChangeTrackingInd
 export {default as ChangeTrackingNotifications} from './components/ChangeTrackingNotifications';
 export {default as OngoingPublicationsFDSPropsTransformer} from './components/OngoingPublicationsFDSPropsTransformer';
 export {default as PublicationHistoryPropsTransformer} from './components/PublicationHistoryPropsTransformer';
+export {default as PublicationReview} from './components/PublicationReview';
 export {default as PublicationTemplateDropdownMenu} from './components/PublicationTemplateDropdownMenu';
 export {default as PublicationsExpiredInfoPanel} from './components/PublicationsExpiredInfoPanel';
 export {default as PublicationPermissions} from './components/PublicationsPermissions';
@@ -22,6 +23,7 @@ export {default as ChangeTrackingRelatedEntriesView} from './views/ChangeTrackin
 export {default as ChangeTrackingRelationshipsView} from './views/ChangeTrackingRelationshipsView';
 export {default as ChangeTrackingRenderView} from './views/ChangeTrackingRenderView';
 export {default as ChangeTrackingRescheduleView} from './views/ChangeTrackingRescheduleView';
+export {default as ChangeTrackingRevertView} from './views/ChangeTrackingRevertView';
 export {default as ChangeTrackingSplitSummaryView} from './views/ChangeTrackingSplitSummaryView';
 export {default as ChangeTrackingSplitView} from './views/ChangeTrackingSplitView';
 export {default as PublicationTemplateEditView} from './views/PublicationTemplateEditView';

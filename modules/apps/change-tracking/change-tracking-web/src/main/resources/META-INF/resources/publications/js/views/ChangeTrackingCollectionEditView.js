@@ -3,12 +3,14 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import ClayAlert from '@clayui/alert';
 import ClayButton from '@clayui/button';
 import ClayForm, {ClaySelect} from '@clayui/form';
 import {fetch, navigate, objectToFormData, sub} from 'frontend-js-web';
 import React, {useState} from 'react';
 
+import ReviewRulesFields, {
+	getReviewRulesFormData,
+} from '../components/form/ReviewRulesFields';
 import TextField from '../components/form/TextField';
 import {showNotification} from '../util/util';
 
@@ -26,7 +28,7 @@ export default function ChangeTrackingCollectionEditView({
 	publicationDescription,
 	publicationName,
 	redirect,
-	revertingPublication,
+	reviewRules,
 	saveButtonLabel,
 	showTemplates,
 }) {
@@ -43,11 +45,12 @@ export default function ChangeTrackingCollectionEditView({
 			? data[defaultCTCollectionTemplateId].description
 			: publicationDescription
 	);
-	const [publishTimeField, setPublishTimeField] = useState(null);
-	const [saveButtonDisabled, setSaveButtonDisabled] =
-		useState(revertingPublication);
+	const [saveButtonDisabled, setSaveButtonDisabled] = useState(false);
 	const [ctCollectionTemplateId, setCtCollectionTemplateId] = useState(
 		defaultCTCollectionTemplateId ? defaultCTCollectionTemplateId : 0
+	);
+	const [reviewRulesValues, setReviewRulesValues] = useState(
+		reviewRules ? reviewRules.values : null
 	);
 	const handleSubmit = (event) => {
 		event.preventDefault();
@@ -56,10 +59,16 @@ export default function ChangeTrackingCollectionEditView({
 
 		const bodyContent = objectToFormData({
 			[`${namespace}ctCollectionId`]: ctCollectionId,
+			[`${namespace}ctCollectionTemplateId`]: ctCollectionTemplateId,
 			[`${namespace}ctRemoteId`]: ctRemoteId,
 			[`${namespace}name`]: nameField,
 			[`${namespace}description`]: descriptionField,
-			[`${namespace}publishTime`]: publishTimeField,
+			...(reviewRulesValues
+				? {
+						...getReviewRulesFormData(namespace, reviewRulesValues),
+						[`${namespace}updateReviewRules`]: true,
+					}
+				: {}),
 		});
 
 		fetch(actionUrl, {
@@ -82,10 +91,7 @@ export default function ChangeTrackingCollectionEditView({
 
 				let action = 'created';
 
-				if (revertingPublication) {
-					action = 'reverted';
-				}
-				else if (ctCollectionId > 0) {
+				if (ctCollectionId > 0) {
 					action = 'updated';
 				}
 
@@ -112,12 +118,7 @@ export default function ChangeTrackingCollectionEditView({
 			})
 			.then((responseJson) => {
 				if (responseJson.redirect === true) {
-					if (revertingPublication === true) {
-						navigate(responseJson.revertedRedirectURL);
-					}
-					else {
-						navigate(redirect);
-					}
+					navigate(redirect);
 				}
 				else {
 					setSaveButtonDisabled(false);
@@ -180,25 +181,6 @@ export default function ChangeTrackingCollectionEditView({
 	return (
 		<div className="sheet sheet-lg">
 			<ClayForm onSubmit={handleSubmit}>
-				{revertingPublication && (
-					<>
-						<ClayAlert
-							displayType="info"
-							title={Liferay.Language.get('info')}
-						>
-							{Liferay.Language.get(
-								'reverting-creates-a-new-publication-with-the-reverted-changes'
-							)}
-						</ClayAlert>
-
-						<h3 className="sheet-subtitle">
-							{Liferay.Language.get(
-								'publication-with-reverted-changes'
-							)}
-						</h3>
-					</>
-				)}
-
 				{showTemplates && (
 					<ClayForm.Group>
 						<label htmlFor="templateSelector">Template</label>
@@ -272,105 +254,20 @@ export default function ChangeTrackingCollectionEditView({
 					validateLength={true}
 				/>
 
-				{revertingPublication && (
+				{reviewRulesValues && (
 					<fieldset className="publications-fieldset">
 						<legend className="fieldset-legend">
 							<span className="legend">
-								{Liferay.Language.get(
-									'when-do-you-want-to-publish'
-								)}
+								{Liferay.Language.get('review-rules')}
 							</span>
 						</legend>
 
-						<div className="panel-body">
-							<div className="col-10 row">
-								<div className="col-5">
-									<div className="autofit-row">
-										<div className="autofit-col">
-											<input
-												className="field"
-												id="publishTimeNow"
-												name="publishTime"
-												onChange={(event) => {
-													if (event.target.checked) {
-														setPublishTimeField(
-															event.target.value
-														);
-													}
-													setSaveButtonDisabled(
-														false
-													);
-												}}
-												type="radio"
-												value="now"
-											/>
-										</div>
-
-										<div className="autofit-col autofit-col-expand">
-											<label
-												className="radio-inline"
-												htmlFor="publishTimeNow"
-											>
-												<div className="publications-radio-label">
-													{Liferay.Language.get(
-														'now'
-													)}
-												</div>
-
-												<div className="publications-radio-help">
-													{Liferay.Language.get(
-														'revert-your-changes-to-production-immediately'
-													)}
-												</div>
-											</label>
-										</div>
-									</div>
-								</div>
-
-								<div className="col-6">
-									<div className="autofit-row">
-										<div className="autofit-col">
-											<input
-												className="field"
-												id="publishTimeLater"
-												name="publishTime"
-												onChange={(event) => {
-													if (event.target.checked) {
-														setPublishTimeField(
-															event.target.value
-														);
-													}
-													setSaveButtonDisabled(
-														false
-													);
-												}}
-												type="radio"
-												value="later"
-											/>
-										</div>
-
-										<div className="autofit-col autofit-col-expand">
-											<label
-												className="radio-inline"
-												htmlFor="publishTimeLater"
-											>
-												<div className="publications-radio-label">
-													{Liferay.Language.get(
-														'later'
-													)}
-												</div>
-
-												<div className="publications-radio-help">
-													{Liferay.Language.get(
-														'make-additional-changes-and-publish-them-when-you-are-ready'
-													)}
-												</div>
-											</label>
-										</div>
-									</div>
-								</div>
-							</div>
-						</div>
+						<ReviewRulesFields
+							inherited={reviewRules.inherited}
+							namespace={namespace}
+							onChange={setReviewRulesValues}
+							values={reviewRulesValues}
+						/>
 					</fieldset>
 				)}
 

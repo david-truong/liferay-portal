@@ -7,6 +7,8 @@ package com.liferay.change.tracking.rest.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.change.tracking.exception.CTCollectionStatusException;
+import com.liferay.change.tracking.exception.CTLocalizedException;
+import com.liferay.change.tracking.exception.CTPublishBlockedException;
 import com.liferay.change.tracking.model.CTPreferences;
 import com.liferay.change.tracking.rest.client.dto.v1_0.CTCollection;
 import com.liferay.change.tracking.rest.client.dto.v1_0.Status;
@@ -14,6 +16,9 @@ import com.liferay.change.tracking.rest.client.http.HttpInvoker;
 import com.liferay.change.tracking.rest.client.pagination.Page;
 import com.liferay.change.tracking.rest.client.pagination.Pagination;
 import com.liferay.change.tracking.rest.client.resource.v1_0.CTCollectionResource;
+import com.liferay.change.tracking.review.CTReviewConstants;
+import com.liferay.change.tracking.review.CTReviewManager;
+import com.liferay.change.tracking.review.CTReviewRules;
 import com.liferay.change.tracking.scheduler.PublishScheduler;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTPreferencesLocalService;
@@ -358,6 +363,11 @@ public class CTCollectionResourceTest extends BaseCTCollectionResourceTestCase {
 		CTCollection ctCollection =
 			testPostCTCollectionPublish_addCTCollection();
 
+		_assertHttpResponseProblem(
+			CTPublishBlockedException.class,
+			ctCollectionResource.postCTCollectionPublishHttpResponse(
+				ctCollection.getId()));
+
 		try (SafeCloseable safeCloseable =
 				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
 					ctCollection.getId())) {
@@ -383,6 +393,61 @@ public class CTCollectionResourceTest extends BaseCTCollectionResourceTestCase {
 			CTCollectionStatusException.class,
 			ctCollectionResource.postCTCollectionPublishHttpResponse(
 				ctCollection.getId()));
+	}
+
+	@Test
+	public void testPostCTCollectionPublishWithRequiredApprovals()
+		throws Exception {
+
+		CTCollection ctCollection =
+			testPostCTCollectionPublish_addCTCollection();
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					ctCollection.getId())) {
+
+			DDMStructureTestUtil.addStructure(
+				TestPropsValues.getGroupId(), JournalArticle.class.getName());
+		}
+
+		_ctReviewManager.updateCTReviewRules(
+			ctCollection.getId(), new CTReviewRules(null, null, 1));
+
+		_assertHttpResponseProblem(
+			CTLocalizedException.class,
+			ctCollectionResource.postCTCollectionPublishHttpResponse(
+				ctCollection.getId()));
+		_assertHttpResponseProblem(
+			CTLocalizedException.class,
+			ctCollectionResource.postCTCollectionSchedulePublishHttpResponse(
+				ctCollection.getId(),
+				new Date(
+					System.currentTimeMillis() + RandomTestUtil.randomInt())));
+
+		ctCollection = ctCollectionResource.getCTCollection(
+			ctCollection.getId());
+
+		Status status = ctCollection.getStatus();
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_DRAFT, (int)status.getCode());
+
+		_ctReviewManager.addCTReview(
+			ctCollection.getId(), CTReviewConstants.TYPE_APPROVED,
+			RandomTestUtil.randomString());
+
+		assertHttpResponseStatusCode(
+			Response.Status.NO_CONTENT.getStatusCode(),
+			ctCollectionResource.postCTCollectionPublishHttpResponse(
+				ctCollection.getId()));
+
+		ctCollection = ctCollectionResource.getCTCollection(
+			ctCollection.getId());
+
+		status = ctCollection.getStatus();
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, (int)status.getCode());
 	}
 
 	@Override
@@ -502,7 +567,7 @@ public class CTCollectionResourceTest extends BaseCTCollectionResourceTestCase {
 			testPostCTCollectionByExternalReferenceCodeSchedulePublish_addCTCollection()
 		throws Exception {
 
-		return ctCollectionResource.postCTCollection(randomCTCollection());
+		return _addCTCollectionWithDDMStructure();
 	}
 
 	@Override
@@ -523,7 +588,7 @@ public class CTCollectionResourceTest extends BaseCTCollectionResourceTestCase {
 	protected CTCollection testPostCTCollectionSchedulePublish_addCTCollection()
 		throws Exception {
 
-		return ctCollectionResource.postCTCollection(randomCTCollection());
+		return _addCTCollectionWithDDMStructure();
 	}
 
 	@Override
@@ -531,6 +596,21 @@ public class CTCollectionResourceTest extends BaseCTCollectionResourceTestCase {
 		throws Exception {
 
 		return ctCollectionResource.postCTCollection(randomCTCollection());
+	}
+
+	private CTCollection _addCTCollectionWithDDMStructure() throws Exception {
+		CTCollection ctCollection = ctCollectionResource.postCTCollection(
+			randomCTCollection());
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					ctCollection.getId())) {
+
+			DDMStructureTestUtil.addStructure(
+				TestPropsValues.getGroupId(), JournalArticle.class.getName());
+		}
+
+		return ctCollection;
 	}
 
 	private void _assertCTCollectionActions(
@@ -696,6 +776,9 @@ public class CTCollectionResourceTest extends BaseCTCollectionResourceTestCase {
 
 	@Inject
 	private CTPreferencesLocalService _ctPreferencesLocalService;
+
+	@Inject
+	private CTReviewManager _ctReviewManager;
 
 	@Inject
 	private JSONFactory _jsonFactory;

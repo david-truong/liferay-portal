@@ -16,6 +16,8 @@ import {openConfirmModal} from 'frontend-js-components-web';
 import {dateUtils, navigate} from 'frontend-js-web';
 import React, {useState} from 'react';
 
+import PublishBlockersAlert from '../components/PublishBlockersAlert';
+import PublishPreview from '../components/PublishPreview';
 import ChangeTrackingBaseScheduleView from './ChangeTrackingBaseScheduleView';
 import ChangeTrackingRenderView from './ChangeTrackingRenderView';
 
@@ -28,9 +30,12 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 			isEmpty,
 			learnLink,
 			learnResolvingConflictsLink,
+			publishBlockers,
+			publishPreviewURL,
 			publishURL,
 			redirect,
 			resolvedConflicts,
+			reviewErrorMessage,
 			schedule,
 			scheduleURL,
 			spritemap,
@@ -44,9 +49,11 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 		this.isEmpty = isEmpty;
 		this.learnLink = learnLink;
 		this.learnResolvingConflictsLink = learnResolvingConflictsLink;
+		this.publishPreviewURL = publishPreviewURL;
 		this.publishURL = publishURL;
 		this.redirect = redirect;
 		this.resolvedConflicts = resolvedConflicts;
+		this.reviewErrorMessage = reviewErrorMessage;
 		this.schedule = schedule;
 		this.scheduleURL = scheduleURL;
 		this.spritemap = spritemap;
@@ -59,9 +66,12 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 			date: null,
 			dateError: '',
 			formError: null,
+			publishBlockers,
 			publishButtonDisabled:
+				!!publishBlockers.length ||
 				!!this.unresolvedConflicts.length ||
 				isEmpty ||
+				!!reviewErrorMessage ||
 				(this.hasUnapprovedChanges && !this.unapprovedChangesAllowed)
 					? true
 					: false,
@@ -91,6 +101,11 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 						{Liferay.Language.get('checking-changes')}
 					</h2>
 
+					<PublishBlockersAlert
+						publishBlockers={this.state.publishBlockers}
+						spritemap={this.spritemap}
+					/>
+
 					{this.hasUnapprovedChanges && (
 						<ClayAlert
 							displayType="warning"
@@ -104,6 +119,14 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 											'this-publication-contains-unapproved-changes-that-must-be-approved-before-publishing'
 										)
 							}
+						/>
+					)}
+
+					{this.reviewErrorMessage && (
+						<ClayAlert
+							displayType="warning"
+							spritemap={this.spritemap}
+							title={this.reviewErrorMessage}
 						/>
 					)}
 
@@ -131,6 +154,8 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 					{(!this.hasUnapprovedChanges ||
 						(this.hasUnapprovedChanges &&
 							this.unapprovedChangesAllowed)) &&
+						!this.state.publishBlockers.length &&
+						!this.reviewErrorMessage &&
 						!this.unresolvedConflicts.length && (
 							<ClayAlert
 								displayType="success"
@@ -202,6 +227,15 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 						</ClayPanel>
 					)}
 				</div>
+
+				{!this.isEmpty && this.publishPreviewURL && (
+					<div className="sheet-section">
+						<PublishPreview
+							publishPreviewURL={this.publishPreviewURL}
+							spritemap={this.spritemap}
+						/>
+					</div>
+				)}
 
 				{this.schedule && (
 					<div className="sheet-section">

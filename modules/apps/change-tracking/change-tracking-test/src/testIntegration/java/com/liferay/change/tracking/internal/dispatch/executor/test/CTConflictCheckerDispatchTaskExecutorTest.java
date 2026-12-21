@@ -6,6 +6,7 @@
 package com.liferay.change.tracking.internal.dispatch.executor.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.change.tracking.conflict.ConflictInfo;
 import com.liferay.change.tracking.constants.CTPortletKeys;
 import com.liferay.change.tracking.internal.test.util.CTCollectionTestUtil;
 import com.liferay.change.tracking.model.CTCollection;
@@ -39,6 +40,7 @@ import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.junit.Assert;
@@ -113,6 +115,42 @@ public class CTConflictCheckerDispatchTaskExecutorTest {
 				"<div class=\"body\">Click on this notification to see the ",
 				"list of conflicts that need to be manually resolved.</div>"),
 			userNotificationFeedEntry.getBody());
+	}
+
+	@Test
+	public void testExecuteWithResolvedConflicts() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		CTCollection ctCollection =
+			CTCollectionTestUtil.createCTCollectionWithResolvedConflict(user);
+
+		Map<Long, List<ConflictInfo>> conflictInfosMap =
+			_ctCollectionLocalService.checkConflicts(ctCollection);
+
+		Assert.assertFalse(conflictInfosMap.isEmpty());
+
+		for (List<ConflictInfo> conflictInfos : conflictInfosMap.values()) {
+			for (ConflictInfo conflictInfo : conflictInfos) {
+				Assert.assertTrue(
+					conflictInfo.toString(), conflictInfo.isResolved());
+			}
+		}
+
+		ctCollection.setStatus(WorkflowConstants.STATUS_SCHEDULED);
+
+		ctCollection = _ctCollectionLocalService.updateCTCollection(
+			ctCollection);
+
+		DispatchTrigger dispatchTrigger =
+			_dispatchTriggerLocalService.fetchDispatchTrigger(
+				TestPropsValues.getCompanyId(),
+				"scheduled-publications-conflict-checks");
+
+		_simulateSchedulerEvent(dispatchTrigger.getDispatchTriggerId());
+
+		Assert.assertNull(
+			_getUserNotificationEvent(
+				ctCollection.getCtCollectionId(), user.getUserId()));
 	}
 
 	private UserNotificationEvent _getUserNotificationEvent(
