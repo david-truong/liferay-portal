@@ -87,6 +87,9 @@ class ChangeTrackingBaseScheduleView extends React.Component {
 				if (json.redirect) {
 					navigate(json.redirect);
 				}
+				else if (json.publishBlockers) {
+					this.setState({publishBlockers: json.publishBlockers});
+				}
 				else if (json.validationError) {
 					this.setState({validationError: json.validationError});
 

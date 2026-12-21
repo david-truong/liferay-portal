@@ -8,6 +8,7 @@ package com.liferay.change.tracking.internal.scheduler;
 import com.liferay.change.tracking.constants.CTActionKeys;
 import com.liferay.change.tracking.constants.CTDestinationNames;
 import com.liferay.change.tracking.model.CTCollection;
+import com.liferay.change.tracking.publish.PublishValidator;
 import com.liferay.change.tracking.scheduler.PublishScheduler;
 import com.liferay.change.tracking.scheduler.ScheduledPublishInfo;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
@@ -179,6 +180,8 @@ public class PublishSchedulerImpl implements PublishScheduler {
 			PermissionThreadLocal.getPermissionChecker(), ctCollection,
 			CTActionKeys.PUBLISH);
 
+		_publishValidator.validate(ctCollection);
+
 		ctCollection.setScheduledDate(startDate);
 		ctCollection.setStatus(WorkflowConstants.STATUS_SCHEDULED);
 		ctCollection.setStatusByUserId(userId);
@@ -214,6 +217,9 @@ public class PublishSchedulerImpl implements PublishScheduler {
 
 	@Reference
 	private CTPreferencesLocalService _ctPreferencesLocalService;
+
+	@Reference
+	private PublishValidator _publishValidator;
 
 	@Reference
 	private SchedulerEngineHelper _schedulerEngineHelper;
