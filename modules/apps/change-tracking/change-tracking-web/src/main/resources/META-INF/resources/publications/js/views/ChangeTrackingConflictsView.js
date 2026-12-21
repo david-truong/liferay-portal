@@ -16,6 +16,7 @@ import {openConfirmModal} from 'frontend-js-components-web';
 import {dateUtils, navigate} from 'frontend-js-web';
 import React, {useState} from 'react';
 
+import PublishBlockersAlert from '../components/PublishBlockersAlert';
 import ChangeTrackingBaseScheduleView from './ChangeTrackingBaseScheduleView';
 import ChangeTrackingRenderView from './ChangeTrackingRenderView';
 
@@ -28,6 +29,7 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 			isEmpty,
 			learnLink,
 			learnResolvingConflictsLink,
+			publishBlockers,
 			publishURL,
 			redirect,
 			resolvedConflicts,
@@ -61,7 +63,9 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 			date: null,
 			dateError: '',
 			formError: null,
+			publishBlockers,
 			publishButtonDisabled:
+				!!publishBlockers.length ||
 				!!this.unresolvedConflicts.length ||
 				isEmpty ||
 				!!reviewErrorMessage ||
@@ -93,6 +97,11 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 					<h2 className="sheet-title">
 						{Liferay.Language.get('checking-changes')}
 					</h2>
+
+					<PublishBlockersAlert
+						publishBlockers={this.state.publishBlockers}
+						spritemap={this.spritemap}
+					/>
 
 					{this.hasUnapprovedChanges && (
 						<ClayAlert
@@ -142,6 +151,7 @@ class ChangeTrackingConflictsView extends ChangeTrackingBaseScheduleView {
 					{(!this.hasUnapprovedChanges ||
 						(this.hasUnapprovedChanges &&
 							this.unapprovedChangesAllowed)) &&
+						!this.state.publishBlockers.length &&
 						!this.reviewErrorMessage &&
 						!this.unresolvedConflicts.length && (
 							<ClayAlert

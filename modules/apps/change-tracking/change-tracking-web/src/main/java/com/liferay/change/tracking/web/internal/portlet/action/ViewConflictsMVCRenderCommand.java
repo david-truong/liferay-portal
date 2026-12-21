@@ -12,6 +12,8 @@ import com.liferay.change.tracking.constants.CTPortletKeys;
 import com.liferay.change.tracking.exception.CTLocalizedException;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTPreferences;
+import com.liferay.change.tracking.publish.PublishBlocker;
+import com.liferay.change.tracking.publish.PublishValidator;
 import com.liferay.change.tracking.review.CTReviewManager;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTEntryLocalService;
@@ -26,6 +28,7 @@ import com.liferay.portal.kernel.portlet.bridges.mvc.MVCRenderCommand;
 import com.liferay.portal.kernel.portlet.bridges.mvc.constants.MVCRenderConstants;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.ResourceBundleUtil;
@@ -45,6 +48,7 @@ import java.sql.SQLException;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -118,9 +122,14 @@ public class ViewConflictsMVCRenderCommand implements MVCRenderCommand {
 				hasUnapprovedChanges = true;
 			}
 
-			if (!hasUnapprovedChanges ||
-				_ctSettingsConfigurationHelper.isUnapprovedChangesAllowed(
-					themeDisplay.getCompanyId())) {
+			List<PublishBlocker> publishBlockers =
+				_publishValidator.getPublishBlockers(ctCollection, false);
+
+			if ((!hasUnapprovedChanges ||
+				 _ctSettingsConfigurationHelper.isUnapprovedChangesAllowed(
+					 themeDisplay.getCompanyId())) &&
+				!_hasPublishBlocker(
+					publishBlockers, PublishBlocker.TYPE_MISSING_SERVICE)) {
 
 				conflictInfoMap = _ctCollectionLocalService.checkConflicts(
 					ctCollection);
@@ -144,8 +153,8 @@ public class ViewConflictsMVCRenderCommand implements MVCRenderCommand {
 					activeCtCollectionId, conflictInfoMap, ctCollection,
 					_ctCollectionLocalService, _ctDisplayRendererRegistry,
 					_ctEntryLocalService, _ctSettingsConfigurationHelper,
-					hasUnapprovedChanges, _language, _portal, renderRequest,
-					renderResponse, reviewErrorMessage));
+					hasUnapprovedChanges, _language, _portal, publishBlockers,
+					renderRequest, renderResponse, reviewErrorMessage));
 
 			return "/publications/view_conflicts.jsp";
 		}
@@ -155,6 +164,14 @@ public class ViewConflictsMVCRenderCommand implements MVCRenderCommand {
 		catch (SQLException sqlException) {
 			throw new ORMException(sqlException);
 		}
+	}
+
+	private boolean _hasPublishBlocker(
+		List<PublishBlocker> publishBlockers, String type) {
+
+		return ListUtil.exists(
+			publishBlockers,
+			publishBlocker -> Objects.equals(publishBlocker.getType(), type));
 	}
 
 	@Reference
@@ -180,5 +197,8 @@ public class ViewConflictsMVCRenderCommand implements MVCRenderCommand {
 
 	@Reference
 	private Portal _portal;
+
+	@Reference
+	private PublishValidator _publishValidator;
 
 }

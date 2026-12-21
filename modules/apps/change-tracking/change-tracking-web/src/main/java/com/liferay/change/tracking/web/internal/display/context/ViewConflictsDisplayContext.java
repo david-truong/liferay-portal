@@ -11,11 +11,13 @@ import com.liferay.change.tracking.constants.CTConstants;
 import com.liferay.change.tracking.constants.CTPortletKeys;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTEntry;
+import com.liferay.change.tracking.publish.PublishBlocker;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTEntryLocalService;
 import com.liferay.change.tracking.spi.display.CTDisplayRenderer;
 import com.liferay.change.tracking.spi.display.CTDisplayRendererRegistry;
 import com.liferay.change.tracking.web.internal.util.PublicationsPortletURLUtil;
+import com.liferay.change.tracking.web.internal.util.PublishBlockerUtil;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.learn.LearnMessage;
 import com.liferay.learn.LearnMessageUtil;
@@ -70,8 +72,8 @@ public class ViewConflictsDisplayContext {
 		CTEntryLocalService ctEntryLocalService,
 		CTSettingsConfigurationHelper ctSettingsConfigurationHelper,
 		boolean hasUnapprovedChanges, Language language, Portal portal,
-		RenderRequest renderRequest, RenderResponse renderResponse,
-		String reviewErrorMessage) {
+		List<PublishBlocker> publishBlockers, RenderRequest renderRequest,
+		RenderResponse renderResponse, String reviewErrorMessage) {
 
 		_activeCtCollectionId = activeCtCollectionId;
 		_conflictInfoMap = conflictInfoMap;
@@ -83,6 +85,7 @@ public class ViewConflictsDisplayContext {
 		_hasUnapprovedChanges = hasUnapprovedChanges;
 		_language = language;
 		_portal = portal;
+		_publishBlockers = publishBlockers;
 		_renderRequest = renderRequest;
 		_renderResponse = renderResponse;
 		_reviewErrorMessage = reviewErrorMessage;
@@ -150,6 +153,10 @@ public class ViewConflictsDisplayContext {
 					"url", learnMessage.getURL()
 				);
 			}
+		).put(
+			"publishBlockers",
+			PublishBlockerUtil.toJSONArray(
+				_themeDisplay.getLocale(), _publishBlockers)
 		).put(
 			"publishURL",
 			() -> PortletURLBuilder.createActionURL(
@@ -543,6 +550,7 @@ public class ViewConflictsDisplayContext {
 	private final HttpServletRequest _httpServletRequest;
 	private final Language _language;
 	private final Portal _portal;
+	private final List<PublishBlocker> _publishBlockers;
 	private final RenderRequest _renderRequest;
 	private final RenderResponse _renderResponse;
 	private final String _reviewErrorMessage;
