@@ -47,6 +47,11 @@ public class TimelineHistoryPublicationsTableFDSView
 			"changeType", "changed",
 			fdsTableSchemaField -> fdsTableSchemaField.setSortable(true)
 		).add(
+			"ownerName", "user",
+			fdsTableSchemaField -> fdsTableSchemaField.setSortable(true)
+		).add(
+			addDateFDSTableSchemaField("dateModified", "last-modified")
+		).add(
 			"ctCollectionName", "publication",
 			fdsTableSchemaField -> fdsTableSchemaField.setLocalizeLabel(
 				true

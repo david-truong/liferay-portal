@@ -5,6 +5,7 @@
 
 package com.liferay.change.tracking.web.internal.notifications;
 
+import com.liferay.change.tracking.constants.CTNotificationConstants;
 import com.liferay.change.tracking.constants.CTPortletKeys;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -72,6 +73,14 @@ public class PublicationsUserNotificationHandler
 				_ctCollectionLocalService, _groupLocalService, _jsonFactory,
 				_language, _portal, _roleLocalService,
 				_userGroupRoleLocalService, _userNotificationEventLocalService);
+		_publicationPublishedUserNotificationHandler =
+			new PublicationPublishedUserNotificationHandler(
+				_ctCollectionLocalService, _jsonFactory, _language, _portal,
+				_userNotificationEventLocalService);
+		_scheduledPublicationReminderUserNotificationHandler =
+			new ScheduledPublicationReminderUserNotificationHandler(
+				_ctCollectionLocalService, _jsonFactory, _language, _portal,
+				_userNotificationEventLocalService);
 		_scheduledPublicationUserNotificationHandler =
 			new ScheduledPublicationUserNotificationHandler(
 				_ctCollectionLocalService, _jsonFactory, _language, _portal,
@@ -87,6 +96,19 @@ public class PublicationsUserNotificationHandler
 				userNotificationEvent.getPayload());
 
 			int notificationType = jsonObject.getInt("notificationType");
+
+			if (notificationType ==
+					CTNotificationConstants.NOTIFICATION_TYPE_PUBLISHED) {
+
+				return _publicationPublishedUserNotificationHandler;
+			}
+
+			if (notificationType ==
+					CTNotificationConstants.
+						NOTIFICATION_TYPE_SCHEDULED_PUBLICATION_REMINDER) {
+
+				return _scheduledPublicationReminderUserNotificationHandler;
+			}
 
 			if (notificationType ==
 					UserNotificationDefinition.NOTIFICATION_TYPE_ADD_ENTRY) {
@@ -139,10 +161,14 @@ public class PublicationsUserNotificationHandler
 		_publicationChangeSizeClassificationUserNotificationHandler;
 	private PublicationInviteUserNotificationHandler
 		_publicationInviteUserNotificationHandler;
+	private PublicationPublishedUserNotificationHandler
+		_publicationPublishedUserNotificationHandler;
 
 	@Reference
 	private RoleLocalService _roleLocalService;
 
+	private ScheduledPublicationReminderUserNotificationHandler
+		_scheduledPublicationReminderUserNotificationHandler;
 	private ScheduledPublicationUserNotificationHandler
 		_scheduledPublicationUserNotificationHandler;
 

@@ -70,6 +70,12 @@ public class UpdateGlobalPublicationsConfigurationMVCActionCommand
 			_ctSettingsConfigurationHelper.save(
 				themeDisplay.getCompanyId(),
 				HashMapBuilder.<String, Object>put(
+					"authorApprovalAllowed",
+					ParamUtil.getBoolean(actionRequest, "authorApprovalAllowed")
+				).put(
+					"authorPublishAllowed",
+					ParamUtil.getBoolean(actionRequest, "authorPublishAllowed")
+				).put(
 					"enabled", enablePublications
 				).put(
 					"remoteClientId",
@@ -79,6 +85,12 @@ public class UpdateGlobalPublicationsConfigurationMVCActionCommand
 					ParamUtil.getString(actionRequest, "clientSecret")
 				).put(
 					"remoteEnabled", enableManageRemotely
+				).put(
+					"requiredApprovalsCount",
+					Math.max(
+						0,
+						ParamUtil.getInteger(
+							actionRequest, "requiredApprovalsCount"))
 				).put(
 					"sandboxEnabled",
 					ParamUtil.getBoolean(actionRequest, "enableSandboxOnlyMode")

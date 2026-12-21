@@ -7,7 +7,9 @@ package com.liferay.change.tracking.internal.scheduler.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.change.tracking.configuration.CTSettingsConfiguration;
+import com.liferay.change.tracking.exception.CTPublishBlockedException;
 import com.liferay.change.tracking.model.CTCollection;
+import com.liferay.change.tracking.publish.PublishBlocker;
 import com.liferay.change.tracking.scheduler.PublishScheduler;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.journal.model.JournalArticle;
@@ -110,6 +112,37 @@ public class CTSchedulerTest {
 		_publishScheduler.schedulePublish(
 			ctCollection.getCtCollectionId(), TestPropsValues.getUserId(),
 			date);
+	}
+
+	@Test
+	public void testSchedulePublishWhenCTCollectionIsEmpty() throws Exception {
+		CTCollection ctCollection = _ctCollectionLocalService.addCTCollection(
+			null, TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
+			0, RandomTestUtil.randomString(), null);
+
+		try {
+			_publishScheduler.schedulePublish(
+				ctCollection.getCtCollectionId(), TestPropsValues.getUserId(),
+				new Date(System.currentTimeMillis() + 30000));
+
+			Assert.fail();
+		}
+		catch (CTPublishBlockedException ctPublishBlockedException) {
+			Assert.assertTrue(
+				ctPublishBlockedException.hasPublishBlocker(
+					PublishBlocker.TYPE_EMPTY));
+		}
+
+		ctCollection = _ctCollectionLocalService.getCTCollection(
+			ctCollection.getCtCollectionId());
+
+		Assert.assertNull(ctCollection.getScheduledDate());
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_DRAFT, ctCollection.getStatus());
+		Assert.assertNull(
+			_publishScheduler.getScheduledPublishInfo(ctCollection));
+
+		_ctCollectionLocalService.deleteCTCollection(ctCollection);
 	}
 
 	@Test

@@ -155,6 +155,42 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 			ctEntry4, ctEntry5);
 	}
 
+	@Test
+	public void testGetCTEntriesHistoryPageAcrossCTCollections()
+		throws Exception {
+
+		JournalArticle journalArticle = JournalTestUtil.addArticle(
+			testGroup.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		long ctCollectionId1 = _getCTCollectionId();
+		long ctCollectionId2 = _getCTCollectionId();
+
+		CTEntry ctEntry1 = _addJournalArticleCTEntry(
+			ctCollectionId1, journalArticle);
+		CTEntry ctEntry2 = _addJournalArticleCTEntry(
+			ctCollectionId2, journalArticle);
+
+		Page<CTEntry> page = ctEntryResource.getCTEntriesHistoryPage(
+			_journalArticleClassNameId, journalArticle.getId(), null,
+			testGroup.getGroupId(), null, Pagination.of(1, 10), null);
+
+		Assert.assertEquals(2, page.getTotalCount());
+
+		List<CTEntry> ctEntries = (List<CTEntry>)page.getItems();
+
+		assertEqualsIgnoringOrder(Arrays.asList(ctEntry1, ctEntry2), ctEntries);
+
+		User user = TestPropsValues.getUser();
+
+		for (CTEntry ctEntry : ctEntries) {
+			Assert.assertNotNull(ctEntry.getChangeType());
+			Assert.assertNotNull(ctEntry.getCtCollectionName());
+			Assert.assertNotNull(ctEntry.getDateModified());
+			Assert.assertEquals(user.getFullName(), ctEntry.getOwnerName());
+		}
+	}
+
 	@Override
 	@Test
 	public void testGetCTEntriesHistoryPageWithFilterDateTimeEquals()

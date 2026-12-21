@@ -6,6 +6,7 @@
 package com.liferay.change.tracking.internal.notification;
 
 import com.liferay.change.tracking.constants.CTPortletKeys;
+import com.liferay.change.tracking.constants.PublicationRoleConstants;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -14,7 +15,6 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.UserGroupRole;
 import com.liferay.portal.kernel.model.UserNotificationDeliveryConstants;
-import com.liferay.portal.kernel.notifications.UserNotificationDefinition;
 import com.liferay.portal.kernel.notifications.UserNotificationManagerUtil;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
@@ -34,6 +34,14 @@ import org.osgi.service.component.annotations.Reference;
  */
 @Component(service = CTUserNotificationSender.class)
 public class CTUserNotificationSender {
+
+	public long[] getCollaboratorUserIds(CTCollection ctCollection) {
+		return getPublicationRoleUserIds(
+			ctCollection, true, PublicationRoleConstants.NAME_ADMIN,
+			PublicationRoleConstants.NAME_EDITOR,
+			PublicationRoleConstants.NAME_PUBLISHER,
+			PublicationRoleConstants.NAME_VIEWER);
+	}
 
 	public long[] getPublicationRoleUserIds(
 		CTCollection ctCollection, boolean includeOwner,
@@ -76,10 +84,12 @@ public class CTUserNotificationSender {
 			JSONObject notificationEventJSONObject, long[] userIds)
 		throws PortalException {
 
+		int notificationType = notificationEventJSONObject.getInt(
+			"notificationType");
+
 		for (long userId : userIds) {
 			if (!UserNotificationManagerUtil.isDeliver(
-					userId, CTPortletKeys.PUBLICATIONS, 0,
-					UserNotificationDefinition.NOTIFICATION_TYPE_REVIEW_ENTRY,
+					userId, CTPortletKeys.PUBLICATIONS, 0, notificationType,
 					UserNotificationDeliveryConstants.TYPE_WEBSITE)) {
 
 				continue;

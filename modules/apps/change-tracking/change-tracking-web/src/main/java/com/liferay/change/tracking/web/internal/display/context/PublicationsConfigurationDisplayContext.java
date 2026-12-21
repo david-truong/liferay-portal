@@ -56,12 +56,17 @@ public class PublicationsConfigurationDisplayContext {
 			ctSettingsConfigurationHelper.getCTSettingsConfiguration(
 				_themeDisplay.getCompanyId());
 
+		_authorApprovalAllowed =
+			ctSettingsConfiguration.authorApprovalAllowed();
+		_authorPublishAllowed = ctSettingsConfiguration.authorPublishAllowed();
 		_defaultOwnerActionIds =
 			ctSettingsConfiguration.defaultOwnerActionIds();
 		_publicationsEnabled = ctSettingsConfiguration.enabled();
 		_remoteClientId = ctSettingsConfiguration.remoteClientId();
 		_remoteClientSecret = ctSettingsConfiguration.remoteClientSecret();
 		_remoteEnabled = ctSettingsConfiguration.remoteEnabled();
+		_requiredApprovalsCount =
+			ctSettingsConfiguration.requiredApprovalsCount();
 		_sandboxOnlyEnabled = ctSettingsConfiguration.sandboxEnabled();
 		_unapprovedChangesAllowed =
 			ctSettingsConfiguration.unapprovedChangesAllowed();
@@ -171,12 +176,24 @@ public class PublicationsConfigurationDisplayContext {
 		return _remoteClientSecret;
 	}
 
+	public int getRequiredApprovalsCount() {
+		return _requiredApprovalsCount;
+	}
+
 	public boolean hasPublishPermission() {
 		if (_defaultOwnerActionIds.length == 0) {
 			return true;
 		}
 
 		return ArrayUtil.contains(_defaultOwnerActionIds, CTActionKeys.PUBLISH);
+	}
+
+	public boolean isAuthorApprovalAllowed() {
+		return _authorApprovalAllowed;
+	}
+
+	public boolean isAuthorPublishAllowed() {
+		return _authorPublishAllowed;
 	}
 
 	public boolean isPublicationsEnabled() {
@@ -195,6 +212,8 @@ public class PublicationsConfigurationDisplayContext {
 		return _unapprovedChangesAllowed;
 	}
 
+	private final boolean _authorApprovalAllowed;
+	private final boolean _authorPublishAllowed;
 	private final String[] _defaultOwnerActionIds;
 	private final HttpServletRequest _httpServletRequest;
 	private String _navigation;
@@ -203,6 +222,7 @@ public class PublicationsConfigurationDisplayContext {
 	private final String _remoteClientSecret;
 	private final boolean _remoteEnabled;
 	private final RenderResponse _renderResponse;
+	private final int _requiredApprovalsCount;
 	private final ResourcePermissionLocalService
 		_resourcePermissionLocalService;
 	private final RoleLocalService _roleLocalService;

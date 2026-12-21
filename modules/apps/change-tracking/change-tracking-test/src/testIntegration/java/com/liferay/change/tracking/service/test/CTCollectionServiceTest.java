@@ -10,11 +10,13 @@ import com.liferay.change.tracking.configuration.CTSettingsConfiguration;
 import com.liferay.change.tracking.constants.CTActionKeys;
 import com.liferay.change.tracking.constants.CTConstants;
 import com.liferay.change.tracking.constants.CTDestinationNames;
+import com.liferay.change.tracking.exception.CTPublishBlockedException;
 import com.liferay.change.tracking.exception.CTPublishConflictException;
 import com.liferay.change.tracking.internal.test.util.CTCollectionTestUtil;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.model.CTEntry;
 import com.liferay.change.tracking.model.CTProcess;
+import com.liferay.change.tracking.publish.PublishBlocker;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTCollectionService;
 import com.liferay.change.tracking.service.CTEntryLocalService;
@@ -493,6 +495,44 @@ public class CTCollectionServiceTest {
 		_ctCollections.add(_ctCollection);
 
 		_assertPublishCTCollection(2);
+	}
+
+	@Test
+	public void testPublishCTCollectionWhenCTCollectionIsEmpty()
+		throws Exception {
+
+		UserTestUtil.setUser(_user);
+
+		_ctCollection = _ctCollectionService.addCTCollection(
+			null, 0, RandomTestUtil.randomString(),
+			RandomTestUtil.randomString());
+
+		_ctCollections.add(_ctCollection);
+
+		try {
+			_ctCollectionService.publishCTCollection(
+				_user.getUserId(), _ctCollection.getCtCollectionId());
+
+			Assert.fail();
+		}
+		catch (CTPublishBlockedException ctPublishBlockedException) {
+			Assert.assertTrue(
+				ctPublishBlockedException.hasPublishBlocker(
+					PublishBlocker.TYPE_EMPTY));
+		}
+
+		_ctCollection = _ctCollectionLocalService.getCTCollection(
+			_ctCollection.getCtCollectionId());
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_DRAFT, _ctCollection.getStatus());
+
+		List<CTProcess> ctProcesses = _ctProcessService.getCTProcesses(
+			_user.getCompanyId(), _user.getUserId(), _ctCollection.getName(),
+			WorkflowConstants.STATUS_ANY, QueryUtil.ALL_POS, QueryUtil.ALL_POS,
+			null);
+
+		Assert.assertTrue(ctProcesses.toString(), ctProcesses.isEmpty());
 	}
 
 	private void _assertPublishCTCollection(long expectedCTCollectionsCount)

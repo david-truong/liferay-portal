@@ -61,6 +61,7 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.UserTable;
 import com.liferay.portal.kernel.model.WorkflowInstanceLink;
 import com.liferay.portal.kernel.module.service.Snapshot;
+import com.liferay.portal.kernel.portlet.LiferayWindowState;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.search.BooleanClause;
 import com.liferay.portal.kernel.search.BooleanClauseOccur;
@@ -385,19 +386,10 @@ public class ViewChangesDisplayContext {
 				typeNameAndCountJSONArray.put(
 					JSONUtil.put(
 						"href",
-						PortletURLBuilder.createRenderURL(
-							_renderResponse
-						).setMVCRenderCommandName(
-							"/change_tracking/view_changes"
-						).setParameter(
-							"ctCollectionId", _ctCollection.getCtCollectionId()
-						).setParameter(
-							"groupId", siteName.getKey()
-						).setParameter(
-							"modelClassNameId", entry.getKey()
-						).setParameter(
-							"showHideable", showHideable
-						).buildString()
+						DisplayContextUtil.getViewChangesURL(
+							_ctCollection.getCtCollectionId(),
+							siteName.getKey(), _renderResponse, entry.getKey(),
+							showHideable)
 					).put(
 						"label",
 						StringBundler.concat(
@@ -749,6 +741,15 @@ public class ViewChangesDisplayContext {
 				CTEntryTable.INSTANCE, _themeDisplay, _userLocalService,
 				CTEntryTable.INSTANCE.ctCollectionId.eq(
 					_ctCollection.getCtCollectionId()))
+		).put(
+			"viewHistoryURL",
+			() -> PortletURLBuilder.createRenderURL(
+				_renderResponse
+			).setMVCRenderCommandName(
+				"/change_tracking/view_timeline_history"
+			).setWindowState(
+				LiferayWindowState.POP_UP
+			).buildString()
 		).putAll(
 			getToolbarReactData()
 		).build();
