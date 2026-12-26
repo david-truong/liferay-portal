@@ -10,6 +10,7 @@ import com.liferay.change.tracking.mapping.CTMappingTableInfo;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.cache.PortalCache;
 import com.liferay.portal.kernel.cache.PortalCacheManager;
+import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
 import com.liferay.portal.kernel.dao.jdbc.CurrentConnectionUtil;
 import com.liferay.portal.kernel.dao.orm.Session;
 import com.liferay.portal.kernel.service.change.tracking.CTService;
@@ -242,29 +243,24 @@ public class CTTableMapperHelper {
 		int count = 0;
 
 		if (!entries.isEmpty()) {
-			StringBundler sb = new StringBundler((8 * entries.size()) + 3);
-
-			sb.append("delete from ");
-			sb.append(_tableName);
-			sb.append(" where ctCollectionId = 0 and ((");
-
-			for (Map.Entry<Long, Long> entry : entries) {
-				sb.append(_leftColumnName);
-				sb.append(" = ");
-				sb.append(entry.getKey());
-				sb.append(" and ");
-				sb.append(_rightColumnName);
-				sb.append(" = ");
-				sb.append(entry.getValue());
-				sb.append(") or (");
-			}
-
-			sb.setStringAt("))", sb.index() - 1);
-
 			try (PreparedStatement preparedStatement =
-					connection.prepareStatement(sb.toString())) {
+					AutoBatchPreparedStatementUtil.autoBatchWithResults(
+						connection,
+						StringBundler.concat(
+							"delete from ", _tableName,
+							" where ctCollectionId = 0 and ", _leftColumnName,
+							" = ? and ", _rightColumnName, " = ?"))) {
 
-				count += preparedStatement.executeUpdate();
+				for (Map.Entry<Long, Long> entry : entries) {
+					preparedStatement.setLong(1, entry.getKey());
+					preparedStatement.setLong(2, entry.getValue());
+
+					preparedStatement.addBatch();
+				}
+
+				for (int rowCount : preparedStatement.executeBatch()) {
+					count += rowCount;
+				}
 			}
 		}
 
