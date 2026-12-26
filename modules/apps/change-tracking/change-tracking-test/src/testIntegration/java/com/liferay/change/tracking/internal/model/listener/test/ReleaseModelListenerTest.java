@@ -185,6 +185,36 @@ public class ReleaseModelListenerTest {
 	}
 
 	@Test
+	public void testSchemaVersionCheckDoesNotAddSchemaVersions()
+		throws Exception {
+
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					new CompanyConfigurationTemporarySwapper(
+						TestPropsValues.getCompanyId(),
+						CTSettingsConfiguration.class.getName(),
+						HashMapDictionaryBuilder.<String, Object>put(
+							"schemaVersionCheckEnabled", true
+						).build())) {
+
+			_releaseLocalService.addRelease(
+				RandomTestUtil.randomString(), "0.0.0");
+
+			int count =
+				_ctSchemaVersionLocalService.getCTSchemaVersionsCount();
+
+			for (int i = 0; i < 3; i++) {
+				Assert.assertFalse(
+					_ctSchemaVersionLocalService.isLatestCTSchemaVersion(
+						_ctCollection.getSchemaVersionId()));
+			}
+
+			Assert.assertEquals(
+				count, _ctSchemaVersionLocalService.getCTSchemaVersionsCount());
+		}
+	}
+
+	@Test
 	public void testSchemaVersionCheckEnabled() throws Exception {
 		Assert.assertTrue(
 			_ctSchemaVersionLocalService.isLatestCTSchemaVersion(
@@ -365,6 +395,39 @@ public class ReleaseModelListenerTest {
 
 		Assert.assertEquals(
 			WorkflowConstants.STATUS_APPROVED, _ctCollection.getStatus());
+	}
+
+	@Test
+	public void testUpdatedReleaseUpdatesScheduledPublication()
+		throws Exception {
+
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					new CompanyConfigurationTemporarySwapper(
+						TestPropsValues.getCompanyId(),
+						CTSettingsConfiguration.class.getName(),
+						HashMapDictionaryBuilder.<String, Object>put(
+							"schemaVersionCheckEnabled", true
+						).build())) {
+
+			_ctCollection.setStatus(WorkflowConstants.STATUS_SCHEDULED);
+
+			_ctCollection = _ctCollectionLocalService.updateCTCollection(
+				_ctCollection);
+
+			_releaseLocalService.updateRelease(
+				ReleaseModelListenerTest.class.getSimpleName(), "1.1.0",
+				"1.0.0");
+
+			_ctCollection = _ctCollectionLocalService.getCTCollection(
+				_ctCollection.getCtCollectionId());
+
+			Assert.assertEquals(
+				WorkflowConstants.STATUS_SCHEDULED, _ctCollection.getStatus());
+			Assert.assertTrue(
+				_ctSchemaVersionLocalService.isLatestCTSchemaVersion(
+					_ctCollection.getSchemaVersionId()));
+		}
 	}
 
 	@Inject
