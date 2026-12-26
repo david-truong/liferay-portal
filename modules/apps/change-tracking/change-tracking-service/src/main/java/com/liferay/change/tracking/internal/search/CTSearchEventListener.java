@@ -15,6 +15,7 @@ import com.liferay.change.tracking.spi.exception.CTEventException;
 import com.liferay.change.tracking.spi.listener.CTEventListener;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -90,31 +91,22 @@ public class CTSearchEventListener implements CTEventListener {
 					for (Map.Entry<CTService<?>, List<CTEntry>> ctEntryEntry :
 							_getCTEntryEntries(ctCollectionId)) {
 
-						CTService<?> ctService = ctEntryEntry.getKey();
-
-						Indexer<?> indexer = _indexerRegistry.getIndexer(
-							ctService.getModelClass());
-
-						if (indexer == null) {
-							continue;
+						try {
+							_reindexPublished(
+								ctCollection, ctEntryEntry.getKey(),
+								ctEntryEntry.getValue());
 						}
+						catch (Exception exception) {
+							CTService<?> ctService = ctEntryEntry.getKey();
 
-						List<CTEntry> ctEntries = ctEntryEntry.getValue();
-
-						List<String> uids = TransformUtil.transform(
-							ctEntries,
-							ctEntry -> _uidFactory.getUID(
-								indexer.getClassName(),
-								ctEntry.getModelClassPK(),
-								CTConstants.CT_COLLECTION_ID_PRODUCTION));
-
-						_indexWriterHelper.deleteDocuments(
-							ctCollection.getCompanyId(), uids,
-							indexer.isCommitImmediately());
-
-						_reindex(ctEntryEntry.getKey(), ctEntries);
-
-						_ctEntryIndexer.reindex(ctEntries);
+							_log.error(
+								StringBundler.concat(
+									"Unable to reindex ",
+									ctService.getModelClass(),
+									" after publishing change tracking ",
+									"collection ", ctCollectionId),
+								exception);
+						}
 					}
 				}
 
@@ -247,6 +239,32 @@ public class CTSearchEventListener implements CTEventListener {
 
 				return null;
 			});
+	}
+
+	private void _reindexPublished(
+			CTCollection ctCollection, CTService<?> ctService,
+			List<CTEntry> ctEntries)
+		throws SearchException {
+
+		Indexer<?> indexer = _indexerRegistry.getIndexer(
+			ctService.getModelClass());
+
+		if (indexer == null) {
+			return;
+		}
+
+		List<String> uids = TransformUtil.transform(
+			ctEntries,
+			ctEntry -> _uidFactory.getUID(
+				indexer.getClassName(), ctEntry.getModelClassPK(),
+				CTConstants.CT_COLLECTION_ID_PRODUCTION));
+
+		_indexWriterHelper.deleteDocuments(
+			ctCollection.getCompanyId(), uids, indexer.isCommitImmediately());
+
+		_reindex(ctService, ctEntries);
+
+		_ctEntryIndexer.reindex(ctEntries);
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(
