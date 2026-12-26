@@ -37,12 +37,12 @@ public class CTCollectionExpirationUtil {
 					).from(
 						CTCollectionTable.INSTANCE
 					).where(
-						CTCollectionTable.INSTANCE.status.eq(
-							WorkflowConstants.STATUS_DRAFT
-						).or(
-							CTCollectionTable.INSTANCE.status.eq(
-								WorkflowConstants.STATUS_INCOMPLETE)
-						)
+						CTCollectionTable.INSTANCE.status.in(
+							new Integer[] {
+								WorkflowConstants.STATUS_DRAFT,
+								WorkflowConstants.STATUS_INCOMPLETE,
+								WorkflowConstants.STATUS_SCHEDULED
+							})
 					))) {
 
 			_expireCTCollection(
@@ -75,6 +75,7 @@ public class CTCollectionExpirationUtil {
 					if (conflictInfo instanceof
 							MissingRequirementConflictInfo) {
 
+						ctCollection.setScheduledDate(null);
 						ctCollection.setStatus(
 							WorkflowConstants.STATUS_EXPIRED);
 
@@ -102,6 +103,7 @@ public class CTCollectionExpirationUtil {
 				_log.warn(portalException);
 			}
 
+			ctCollection.setScheduledDate(null);
 			ctCollection.setStatus(WorkflowConstants.STATUS_EXPIRED);
 
 			ctCollectionLocalService.updateCTCollection(ctCollection);

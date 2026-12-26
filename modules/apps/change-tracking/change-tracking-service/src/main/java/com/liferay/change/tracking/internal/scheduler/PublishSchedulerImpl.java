@@ -171,13 +171,22 @@ public class PublishSchedulerImpl implements PublishScheduler {
 				CTDestinationNames.CT_COLLECTION_SCHEDULED_PUBLISH,
 				StorageType.PERSISTED);
 
-		if (schedulerResponse != null) {
+		if ((schedulerResponse != null) &&
+			(ctCollection.getStatus() == WorkflowConstants.STATUS_SCHEDULED)) {
+
 			return;
 		}
 
 		_ctCollectionModelResourcePermission.check(
 			PermissionThreadLocal.getPermissionChecker(), ctCollection,
 			CTActionKeys.PUBLISH);
+
+		if (schedulerResponse != null) {
+			_schedulerEngineHelper.delete(
+				_getSchedulerJobName(ctCollection),
+				CTDestinationNames.CT_COLLECTION_SCHEDULED_PUBLISH,
+				StorageType.PERSISTED);
+		}
 
 		ctCollection.setScheduledDate(startDate);
 		ctCollection.setStatus(WorkflowConstants.STATUS_SCHEDULED);
