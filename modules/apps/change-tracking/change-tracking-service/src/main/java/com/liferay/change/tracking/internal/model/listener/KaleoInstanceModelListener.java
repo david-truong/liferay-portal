@@ -77,6 +77,13 @@ public class KaleoInstanceModelListener
 				CTCollection ctCollection =
 					_ctCollectionLocalService.fetchCTCollection(ctCollectionId);
 
+				if ((ctCollection == null) ||
+					(ctCollection.getStatus() !=
+						WorkflowConstants.STATUS_INCOMPLETE)) {
+
+					return;
+				}
+
 				try (SafeCloseable safeCloseable =
 						CTCollectionThreadLocal.
 							setProductionModeWithSafeCloseable()) {
