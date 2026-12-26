@@ -31,6 +31,7 @@ import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LogEntry;
 import com.liferay.portal.test.log.LoggerTestUtil;
@@ -211,6 +212,40 @@ public class CTEntryLocalServiceTest {
 	}
 
 	@Test
+	public void testHasUnpublishedCTEntries() throws Exception {
+		JournalFolder journalFolder = _journalFolderFixture.addFolder(
+			_group.getGroupId(), RandomTestUtil.randomString());
+
+		CTCollection ctCollection = _createCTCollection();
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					ctCollection.getCtCollectionId())) {
+
+			journalFolder.setDescription(RandomTestUtil.randomString());
+
+			_journalFolderLocalService.updateJournalFolder(journalFolder);
+		}
+
+		for (int status :
+				new int[] {
+					WorkflowConstants.STATUS_DRAFT,
+					WorkflowConstants.STATUS_INCOMPLETE,
+					WorkflowConstants.STATUS_PENDING,
+					WorkflowConstants.STATUS_SCHEDULED
+				}) {
+
+			_assertHasUnpublishedCTEntries(
+				ctCollection.getCtCollectionId(), true,
+				journalFolder.getFolderId(), status);
+		}
+
+		_assertHasUnpublishedCTEntries(
+			ctCollection.getCtCollectionId(), false,
+			journalFolder.getFolderId(), WorkflowConstants.STATUS_EXPIRED);
+	}
+
+	@Test
 	public void testUpdateCTEntry() throws Exception {
 		CTCollection ctCollection = _createCTCollection();
 
@@ -269,6 +304,24 @@ public class CTEntryLocalServiceTest {
 
 			Assert.assertEquals(folderName, journalFolder.getName());
 		}
+	}
+
+	private void _assertHasUnpublishedCTEntries(
+			long ctCollectionId, boolean expected, long folderId, int status)
+		throws Exception {
+
+		CTCollection ctCollection = _ctCollectionLocalService.getCTCollection(
+			ctCollectionId);
+
+		ctCollection.setStatus(status);
+
+		_ctCollectionLocalService.updateCTCollection(ctCollection);
+
+		Assert.assertEquals(
+			expected,
+			_ctEntryLocalService.hasUnpublishedCTEntries(
+				_journalFolderClassNameId, folderId,
+				CTConstants.CT_CHANGE_TYPE_MODIFICATION));
 	}
 
 	private CTCollection _createCTCollection() throws Exception {

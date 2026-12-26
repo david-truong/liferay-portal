@@ -276,12 +276,13 @@ public class CTEntryLocalServiceImpl extends CTEntryLocalServiceBaseImpl {
 				).and(
 					CTEntryTable.INSTANCE.changeType.eq(changeType)
 				).and(
-					CTCollectionTable.INSTANCE.status.eq(
-						WorkflowConstants.STATUS_DRAFT
-					).or(
-						CTCollectionTable.INSTANCE.status.eq(
-							WorkflowConstants.STATUS_INCOMPLETE)
-					).withParentheses()
+					CTCollectionTable.INSTANCE.status.in(
+						new Integer[] {
+							WorkflowConstants.STATUS_DRAFT,
+							WorkflowConstants.STATUS_INCOMPLETE,
+							WorkflowConstants.STATUS_PENDING,
+							WorkflowConstants.STATUS_SCHEDULED
+						})
 				)
 			));
 
