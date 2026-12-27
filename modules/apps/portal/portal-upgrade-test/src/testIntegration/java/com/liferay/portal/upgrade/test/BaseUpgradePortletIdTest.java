@@ -6,9 +6,13 @@
 package com.liferay.portal.upgrade.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.change.tracking.model.CTCollection;
+import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.layout.test.util.LayoutTestUtil;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.cache.CacheRegistryUtil;
+import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.dao.jdbc.DataAccess;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.Group;
@@ -33,7 +37,9 @@ import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.permission.PortletPermissionUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
+import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.upgrade.BasePortletIdUpgradeProcess;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -145,6 +151,52 @@ public class BaseUpgradePortletIdTest extends BasePortletIdUpgradeProcess {
 	@Test
 	public void testUpgradePortletId() throws Exception {
 		doTestUpgrade();
+	}
+
+	@Test
+	public void testUpgradePublicationLayoutTypeSettings() throws Exception {
+		_ctCollection = _ctCollectionLocalService.addCTCollection(
+			null, TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
+			0, RandomTestUtil.randomString(), RandomTestUtil.randomString());
+
+		Layout layout = addLayout();
+
+		String portletId1 = getPortletId(_PORTLET_IDS[0]);
+		String portletId2 = getPortletId(_PORTLET_IDS[1]);
+
+		_layoutLocalService.updateTypeSettings(
+			layout.getGroupId(), layout.isPrivateLayout(), layout.getLayoutId(),
+			"column-1=" + portletId1);
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					_ctCollection.getCtCollectionId())) {
+
+			_layoutLocalService.updateTypeSettings(
+				layout.getGroupId(), layout.isPrivateLayout(),
+				layout.getLayoutId(), "column-1=" + portletId2);
+		}
+
+		upgrade();
+
+		CacheRegistryUtil.clear();
+
+		_assertColumn(
+			StringUtil.replace(
+				portletId1, _PORTLET_IDS[0], _PORTLET_IDS[0] + "_test"),
+			layout.getPlid());
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					_ctCollection.getCtCollectionId())) {
+
+			_assertColumn(
+				StringUtil.replace(
+					portletId2, _PORTLET_IDS[1], _PORTLET_IDS[1] + "_test"),
+				layout.getPlid());
+		}
+
+		_groupLocalService.deleteGroup(layout.getGroup());
 	}
 
 	@Test
@@ -368,6 +420,15 @@ public class BaseUpgradePortletIdTest extends BasePortletIdUpgradeProcess {
 		return new String[0];
 	}
 
+	private void _assertColumn(String expectedPortletId, long plid)
+		throws Exception {
+
+		Layout layout = _layoutLocalService.getLayout(plid);
+
+		Assert.assertEquals(
+			expectedPortletId, layout.getTypeSettingsProperty("column-1"));
+	}
+
 	private static final String _INSTANCE_ID = "_INSTANCE_LhZwzy867qfr";
 
 	private static final String[] _PORTLET_IDS = {
@@ -384,6 +445,12 @@ public class BaseUpgradePortletIdTest extends BasePortletIdUpgradeProcess {
 
 	@Inject
 	private static ResourceActions _resourceActions;
+
+	@DeleteAfterTestRun
+	private CTCollection _ctCollection;
+
+	@Inject
+	private CTCollectionLocalService _ctCollectionLocalService;
 
 	@Inject
 	private GroupLocalService _groupLocalService;

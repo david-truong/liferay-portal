@@ -8,6 +8,7 @@ package com.liferay.portal.kernel.upgrade;
 import com.liferay.exportimport.kernel.staging.constants.StagingConstants;
 import com.liferay.layout.admin.kernel.model.LayoutTypePortletConstants;
 import com.liferay.petra.string.StringBundler;
+import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
 import com.liferay.portal.kernel.json.JSONException;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
@@ -144,11 +145,16 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 
 		String oldStagedPortletId = _getStagedPortletId(oldRootPortletId);
 
-		String sql1 = StringBundler.concat(
-			"select groupId, typeSettings from Group_ where typeSettings like ",
-			"'%", oldStagedPortletId, "%'");
+		boolean hasCTCollectionId = hasColumn("Group_", "ctCollectionId");
 
-		String sql2 = "update Group_ set typeSettings = ? where groupId = ?";
+		String sql1 = StringBundler.concat(
+			"select ", _getCTCollectionIdSelectSQL(hasCTCollectionId),
+			"groupId, typeSettings from Group_ where typeSettings like '%",
+			oldStagedPortletId, "%'");
+
+		String sql2 =
+			"update Group_ set typeSettings = ? where groupId = ?" +
+				_getCTCollectionIdWhereSQL(hasCTCollectionId);
 
 		try (PreparedStatement preparedStatement1 = connection.prepareStatement(
 				sql1);
@@ -170,6 +176,11 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 
 				preparedStatement2.setString(1, newTypeSettings);
 				preparedStatement2.setLong(2, resultSet.getLong("groupId"));
+
+				if (hasCTCollectionId) {
+					preparedStatement2.setLong(
+						3, resultSet.getLong("ctCollectionId"));
+				}
 
 				preparedStatement2.addBatch();
 			}
@@ -254,7 +265,8 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 				PortletPreferenceValue.class.getName(), "smallValue");
 
 			String selectSQL = StringBundler.concat(
-				"select PortletPreferenceValue.portletPreferenceValueId, ",
+				"select PortletPreferenceValue.ctCollectionId, ",
+				"PortletPreferenceValue.portletPreferenceValueId, ",
 				"PortletPreferenceValue.largeValue, ",
 				"PortletPreferenceValue.smallValue from ",
 				"PortletPreferenceValue inner join PortletPreferences on ",
@@ -266,9 +278,10 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 				newRootPortletId, "_USER_%') and PortletPreferenceValue.name ",
 				"= 'portletSetupCss'");
 
-			String updateSQL =
-				"update PortletPreferenceValue set largeValue = ?, " +
-					"smallValue = ? where portletPreferenceValueId = ?";
+			String updateSQL = StringBundler.concat(
+				"update PortletPreferenceValue set largeValue = ?, smallValue ",
+				"= ? where ctCollectionId = ? and portletPreferenceValueId = ",
+				"?");
 
 			try (PreparedStatement selectPreparedStatement =
 					connection.prepareStatement(selectSQL);
@@ -313,7 +326,9 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 					updatePreparedStatement.setString(2, smallValue);
 
 					updatePreparedStatement.setLong(
-						3, resultSet.getLong("portletPreferenceValueId"));
+						3, resultSet.getLong("ctCollectionId"));
+					updatePreparedStatement.setLong(
+						4, resultSet.getLong("portletPreferenceValueId"));
 
 					updatePreparedStatement.addBatch();
 				}
@@ -345,24 +360,48 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 			long plid, String oldPortletId, String newPortletId)
 		throws Exception {
 
-		try (PreparedStatement preparedStatement = connection.prepareStatement(
-				"select typeSettings from Layout where plid = ?")) {
+		try {
+			boolean hasCTCollectionId = hasColumn("Layout", "ctCollectionId");
 
-			preparedStatement.setLong(1, plid);
+			try (PreparedStatement preparedStatement1 =
+					connection.prepareStatement(
+						StringBundler.concat(
+							"select ",
+							_getCTCollectionIdSelectSQL(hasCTCollectionId),
+							"typeSettings from Layout where plid = ?"));
+				PreparedStatement preparedStatement2 =
+					AutoBatchPreparedStatementUtil.autoBatch(
+						connection,
+						"update Layout set typeSettings = ? where plid = ?" +
+							_getCTCollectionIdWhereSQL(hasCTCollectionId))) {
 
-			try (ResultSet resultSet = preparedStatement.executeQuery()) {
-				while (resultSet.next()) {
-					String typeSettings = resultSet.getString("typeSettings");
+				preparedStatement1.setLong(1, plid);
 
-					String newTypeSettings = StringUtil.replace(
-						typeSettings, oldPortletId, newPortletId);
+				try (ResultSet resultSet = preparedStatement1.executeQuery()) {
+					while (resultSet.next()) {
+						String typeSettings = resultSet.getString(
+							"typeSettings");
 
-					if (Objects.equals(typeSettings, newTypeSettings)) {
-						continue;
+						String newTypeSettings = StringUtil.replace(
+							typeSettings, oldPortletId, newPortletId);
+
+						if (Objects.equals(typeSettings, newTypeSettings)) {
+							continue;
+						}
+
+						preparedStatement2.setString(1, newTypeSettings);
+						preparedStatement2.setLong(2, plid);
+
+						if (hasCTCollectionId) {
+							preparedStatement2.setLong(
+								3, resultSet.getLong("ctCollectionId"));
+						}
+
+						preparedStatement2.addBatch();
 					}
-
-					updateLayout(plid, newTypeSettings);
 				}
+
+				preparedStatement2.executeBatch();
 			}
 		}
 		catch (Exception exception) {
@@ -440,10 +479,16 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 			boolean exactMatch)
 		throws Exception {
 
-		String sql1 =
-			"select plid, typeSettings from Layout where " +
-				getTypeSettingsCriteria(oldRootPortletId);
-		String sql2 = "update Layout set typeSettings = ? where plid = ?";
+		boolean hasCTCollectionId = hasColumn("Layout", "ctCollectionId");
+
+		String sql1 = StringBundler.concat(
+			"select ", _getCTCollectionIdSelectSQL(hasCTCollectionId),
+			"plid, typeSettings from Layout where ",
+			getTypeSettingsCriteria(oldRootPortletId));
+
+		String sql2 =
+			"update Layout set typeSettings = ? where plid = ?" +
+				_getCTCollectionIdWhereSQL(hasCTCollectionId);
 
 		try (PreparedStatement preparedStatement1 = connection.prepareStatement(
 				sql1);
@@ -465,6 +510,11 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 
 				preparedStatement2.setString(1, newTypeSettings);
 				preparedStatement2.setLong(2, resultSet.getLong("plid"));
+
+				if (hasCTCollectionId) {
+					preparedStatement2.setLong(
+						3, resultSet.getLong("ctCollectionId"));
+				}
 
 				preparedStatement2.addBatch();
 			}
@@ -681,6 +731,22 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 		}
 	}
 
+	private String _getCTCollectionIdSelectSQL(boolean hasCTCollectionId) {
+		if (hasCTCollectionId) {
+			return "ctCollectionId, ";
+		}
+
+		return StringPool.BLANK;
+	}
+
+	private String _getCTCollectionIdWhereSQL(boolean hasCTCollectionId) {
+		if (hasCTCollectionId) {
+			return " and ctCollectionId = ?";
+		}
+
+		return StringPool.BLANK;
+	}
+
 	private String _getStagedPortletId(String portletId) {
 		String key = portletId;
 
@@ -699,16 +765,21 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 			return;
 		}
 
+		boolean hasCTCollectionId = hasColumn(
+			"FragmentEntryLink", "ctCollectionId");
+
 		try (PreparedStatement preparedStatement1 = connection.prepareStatement(
 				StringBundler.concat(
-					"select fragmentEntryLinkId, editableValues from ",
+					"select ", _getCTCollectionIdSelectSQL(hasCTCollectionId),
+					"fragmentEntryLinkId, editableValues from ",
 					"FragmentEntryLink where editableValues like '%",
 					oldRootPortletId, "%'"));
 			PreparedStatement preparedStatement2 =
 				AutoBatchPreparedStatementUtil.concurrentAutoBatch(
 					connection,
 					"update FragmentEntryLink set editableValues = ? where " +
-						"fragmentEntryLinkId = ?");
+						"fragmentEntryLinkId = ?" +
+							_getCTCollectionIdWhereSQL(hasCTCollectionId));
 			ResultSet resultSet = preparedStatement1.executeQuery()) {
 
 			while (resultSet.next()) {
@@ -726,6 +797,11 @@ public abstract class BasePortletIdUpgradeProcess extends UpgradeProcess {
 						preparedStatement2.setString(1, jsonObject.toString());
 						preparedStatement2.setLong(
 							2, resultSet.getLong("fragmentEntryLinkId"));
+
+						if (hasCTCollectionId) {
+							preparedStatement2.setLong(
+								3, resultSet.getLong("ctCollectionId"));
+						}
 
 						preparedStatement2.addBatch();
 					}
