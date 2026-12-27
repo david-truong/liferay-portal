@@ -10,6 +10,7 @@ import com.liferay.asset.entry.rel.service.AssetEntryAssetCategoryRelLocalServic
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
+import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.comment.upgrade.DiscussionSubscriptionClassNameUpgradeProcess;
 import com.liferay.counter.kernel.service.CounterLocalService;
 import com.liferay.depot.group.provider.SiteConnectedGroupGroupProvider;
@@ -336,8 +337,9 @@ public class JournalServiceUpgradeStepRegistrator
 			"3.5.1", "4.0.0",
 			new JournalArticleDDMFieldsUpgradeProcess(
 				_classNameLocalService, _companyLocalService,
-				_ddmFieldLocalService, _ddmStructureLocalService,
-				_fieldsToDDMFormValuesConverter, _journalConverter, _portal));
+				_ctCollectionLocalService, _ddmFieldLocalService,
+				_ddmStructureLocalService, _fieldsToDDMFormValuesConverter,
+				_journalConverter, _portal));
 
 		registry.register(
 			"4.0.0", "4.1.0",
@@ -545,6 +547,9 @@ public class JournalServiceUpgradeStepRegistrator
 
 	@Reference
 	private CounterLocalService _counterLocalService;
+
+	@Reference
+	private CTCollectionLocalService _ctCollectionLocalService;
 
 	@Reference
 	private CTStoreFactory _ctStoreFactory;
