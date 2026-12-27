@@ -9,11 +9,12 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.dynamic.data.mapping.test.util.DDMStructureTestUtil;
+import com.liferay.journal.constants.JournalFolderConstants;
 import com.liferay.journal.model.JournalArticle;
-import com.liferay.journal.model.JournalFolderConstants;
 import com.liferay.journal.service.JournalArticleLocalService;
 import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.portal.events.StartupHelperUtil;
 import com.liferay.portal.kernel.cache.CacheRegistryUtil;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.dao.db.DB;
@@ -30,6 +31,7 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.upgrade.UpgradeProcess;
 import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.upgrade.registry.UpgradeStepRegistrator;
@@ -112,7 +114,48 @@ public class JournalArticleDDMFieldsUpgradeProcessTest {
 	}
 
 	@Test
-	public void testUpgradePublication() throws Exception {
+	public void testUpgradeDraftPublication() throws Exception {
+		_testUpgradePublication(WorkflowConstants.STATUS_DRAFT);
+	}
+
+	@Test
+	public void testUpgradeExpiredPublication() throws Exception {
+		_testUpgradePublication(WorkflowConstants.STATUS_EXPIRED);
+	}
+
+	@Test
+	public void testUpgradeScheduledPublication() throws Exception {
+		_testUpgradePublication(WorkflowConstants.STATUS_SCHEDULED);
+	}
+
+	private void _assertContent(String expectedValue, long id)
+		throws Exception {
+
+		JournalArticle journalArticle =
+			_journalArticleLocalService.getJournalArticle(id);
+
+		String content = journalArticle.getContent();
+
+		Assert.assertTrue(
+			content, content.contains("[CDATA[" + expectedValue + "]]"));
+	}
+
+	private void _assertElement(
+		Node node, String expectedName, String expectedInstanceId) {
+
+		NamedNodeMap attributes = node.getAttributes();
+
+		Node nameNode = attributes.getNamedItem("name");
+
+		Assert.assertEquals(expectedName, nameNode.getTextContent());
+
+		Node instanceIdNode = attributes.getNamedItem("instance-id");
+
+		Assert.assertEquals(
+			expectedInstanceId, instanceIdNode.getTextContent());
+	}
+
+	private void _testUpgradePublication(int status) throws Exception {
 		_group = GroupTestUtil.addGroup();
 
 		_ctCollection = _ctCollectionLocalService.addCTCollection(
@@ -137,7 +180,14 @@ public class JournalArticleDDMFieldsUpgradeProcessTest {
 				productionJournalArticle, RandomTestUtil.randomString());
 		}
 
+		_ctCollection.setStatus(status);
+
+		_ctCollection = _ctCollectionLocalService.updateCTCollection(
+			_ctCollection);
+
 		DB db = DBManagerUtil.getDB();
+
+		boolean upgrading = StartupHelperUtil.isUpgrading();
 
 		try (Connection connection = DataAccess.getConnection()) {
 			db.alterTableAddColumn(
@@ -174,9 +224,13 @@ public class JournalArticleDDMFieldsUpgradeProcessTest {
 				UpgradeProcess upgradeProcess = UpgradeTestUtil.getUpgradeStep(
 					_upgradeStepRegistrator, _CLASS_NAME);
 
+				StartupHelperUtil.setUpgrading(true);
+
 				upgradeProcess.upgrade();
 			}
 			finally {
+				StartupHelperUtil.setUpgrading(upgrading);
+
 				DBInspector dbInspector = new DBInspector(connection);
 
 				if (dbInspector.hasColumn("JournalArticle", "content")) {
@@ -198,33 +252,6 @@ public class JournalArticleDDMFieldsUpgradeProcessTest {
 			_assertContent(
 				"publicationVersion", publicationJournalArticle.getId());
 		}
-	}
-
-	private void _assertContent(String expectedValue, long id)
-		throws Exception {
-
-		JournalArticle journalArticle =
-			_journalArticleLocalService.getJournalArticle(id);
-
-		String content = journalArticle.getContent();
-
-		Assert.assertTrue(
-			content, content.contains("[CDATA[" + expectedValue + "]]"));
-	}
-
-	private void _assertElement(
-		Node node, String expectedName, String expectedInstanceId) {
-
-		NamedNodeMap attributes = node.getAttributes();
-
-		Node nameNode = attributes.getNamedItem("name");
-
-		Assert.assertEquals(expectedName, nameNode.getTextContent());
-
-		Node instanceIdNode = attributes.getNamedItem("instance-id");
-
-		Assert.assertEquals(
-			expectedInstanceId, instanceIdNode.getTextContent());
 	}
 
 	private void _updateContent(

@@ -18,8 +18,6 @@ import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
-import com.liferay.portal.kernel.log.Log;
-import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.security.xml.SecureXMLFactoryProviderUtil;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.CompanyLocalService;
@@ -156,22 +154,12 @@ public class JournalArticleDDMFieldsUpgradeProcess extends UpgradeProcess {
 						_ctCollectionLocalService.fetchCTCollection(
 							ctCollectionId);
 
-					if (ctCollection == null) {
-						continue;
-					}
+					// The rows of a published publication are the history of a
+					// change that is already in production
 
-					if (ctCollection.isReadOnly()) {
-						if ((ctCollection.getStatus() !=
-								WorkflowConstants.STATUS_APPROVED) &&
-							_log.isWarnEnabled()) {
-
-							_log.warn(
-								StringBundler.concat(
-									"Unable to upgrade the content of the web ",
-									"content articles in publication ",
-									ctCollectionId, " because it is read ",
-									"only"));
-						}
+					if ((ctCollection == null) ||
+						(ctCollection.getStatus() ==
+							WorkflowConstants.STATUS_APPROVED)) {
 
 						continue;
 					}
@@ -231,9 +219,6 @@ public class JournalArticleDDMFieldsUpgradeProcess extends UpgradeProcess {
 				"fields for company ", companyId, " and publication ",
 				ctCollectionId));
 	}
-
-	private static final Log _log = LogFactoryUtil.getLog(
-		JournalArticleDDMFieldsUpgradeProcess.class);
 
 	private final ClassNameLocalService _classNameLocalService;
 	private final CompanyLocalService _companyLocalService;
