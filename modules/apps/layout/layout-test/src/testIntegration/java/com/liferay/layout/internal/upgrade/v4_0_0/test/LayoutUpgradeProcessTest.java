@@ -148,6 +148,26 @@ public class LayoutUpgradeProcessTest extends BaseCTUpgradeProcessTestCase {
 	}
 
 	@Override
+	protected CTModel<?> addPublicationCTModel() throws Exception {
+		return addCTModel();
+	}
+
+	@Override
+	protected void assertUpgrade(
+		CTModel<?> productionCTModel, CTModel<?> publicationCTModel) {
+
+		Layout productionLayout = (Layout)productionCTModel;
+		Layout publicationLayout = (Layout)publicationCTModel;
+
+		Assert.assertTrue(
+			Validator.isNotNull(
+				productionLayout.getMasterLayoutPageTemplateEntryERC()));
+		Assert.assertEquals(
+			productionLayout.getMasterLayoutPageTemplateEntryERC(),
+			publicationLayout.getMasterLayoutPageTemplateEntryERC());
+	}
+
+	@Override
 	protected void deleteCTModel(long primaryKey) throws Exception {
 		Layout layout = _layoutLocalService.fetchLayout(primaryKey);
 

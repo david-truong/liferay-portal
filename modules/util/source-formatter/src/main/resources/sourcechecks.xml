@@ -1069,7 +1069,7 @@
 		</check>
 		<check name="JavaUpgradeMissingCTCollectionIdDuringUpdateCheck">
 			<category name="Bug Prevention" />
-			<description name="Finds missing `ctCollectionId` in where clause during update." />
+			<description name="Finds missing `ctCollectionId` in where clause when an upgrade process updates or deletes rows of a change tracked table by primary key." />
 			<property name="enabled" value="false" />
 		</check>
 		<check name="JavaUpgradeMissingTestCheck">
