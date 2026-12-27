@@ -30,13 +30,15 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 
-import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * @author Jorge Ferrer
@@ -246,6 +248,35 @@ public abstract class BasePortletPreferencesUpgradeProcess
 			String portletId, String xml)
 		throws Exception;
 
+	private void _addUpdateBatch(
+			long ctCollectionId, long portletPreferenceValueId,
+			PreferenceValue preferenceValue,
+			PreparedStatement preparedStatement)
+		throws Exception {
+
+		preparedStatement.setInt(1, preferenceValue._index);
+		preparedStatement.setString(2, preferenceValue._getLargeValue());
+		preparedStatement.setString(3, preferenceValue._name);
+		preparedStatement.setBoolean(4, preferenceValue._readOnly);
+		preparedStatement.setString(5, preferenceValue._getSmallValue());
+		preparedStatement.setLong(6, ctCollectionId);
+		preparedStatement.setLong(7, portletPreferenceValueId);
+
+		preparedStatement.addBatch();
+	}
+
+	private void _deleteCTEntry(
+			long ctCollectionId, long portletPreferenceValueId)
+		throws Exception {
+
+		runSQL(
+			StringBundler.concat(
+				"delete from CTEntry where ctCollectionId = ", ctCollectionId,
+				" and modelClassNameId in (select classNameId from ClassName_ ",
+				"where value = '", PortletPreferenceValue.class.getName(),
+				"') and modelClassPK = ", portletPreferenceValueId));
+	}
+
 	private void _deletePortletPreferences(
 			long portletPreferencesId, boolean deletePortletPreferenceValue)
 		throws Exception {
@@ -338,38 +369,122 @@ public abstract class BasePortletPreferencesUpgradeProcess
 		return sb.toString();
 	}
 
-	private Map<String, PreferenceValues> _getPreferenceValuesMap(
-			PreparedStatement selectPreparedStatement)
+	private Map<Long, List<PreferenceValue>> _getPreferenceValuesMap(
+			long portletPreferencesId)
 		throws Exception {
 
-		Map<String, PreferenceValues> preferenceValuesMap = new HashMap<>();
+		Map<Long, List<PreferenceValue>> preferenceValuesMap = new TreeMap<>();
 
-		try (ResultSet resultSet = selectPreparedStatement.executeQuery()) {
-			while (resultSet.next()) {
-				long portletPreferenceValueId = resultSet.getLong(
-					"portletPreferenceValueId");
-				String name = resultSet.getString("name");
+		try (PreparedStatement preparedStatement = connection.prepareStatement(
+				StringBundler.concat(
+					"select ctCollectionId, portletPreferenceValueId, index_, ",
+					"largeValue, name, readOnly, smallValue from ",
+					"PortletPreferenceValue where portletPreferencesId = ? ",
+					"order by index_ asc"))) {
 
-				String value = resultSet.getString("smallValue");
+			preparedStatement.setLong(1, portletPreferencesId);
 
-				if (Validator.isBlank(value)) {
-					value = resultSet.getString("largeValue");
+			try (ResultSet resultSet = preparedStatement.executeQuery()) {
+				while (resultSet.next()) {
+					String value = resultSet.getString("smallValue");
+
+					if (Validator.isBlank(value)) {
+						value = resultSet.getString("largeValue");
+					}
+
+					long ctCollectionId = resultSet.getLong("ctCollectionId");
+
+					List<PreferenceValue> preferenceValues =
+						preferenceValuesMap.computeIfAbsent(
+							ctCollectionId, key -> new ArrayList<>());
+
+					preferenceValues.add(
+						new PreferenceValue(
+							ctCollectionId, resultSet.getInt("index_"),
+							resultSet.getString("name"),
+							resultSet.getLong("portletPreferenceValueId"),
+							resultSet.getBoolean("readOnly"), value));
 				}
-
-				boolean readOnly = resultSet.getBoolean("readOnly");
-
-				PreferenceValues preferenceValues =
-					preferenceValuesMap.computeIfAbsent(
-						name, key -> new PreferenceValues());
-
-				preferenceValues._portletPreferenceValueIds.add(
-					portletPreferenceValueId);
-				preferenceValues._readOnly |= readOnly;
-				preferenceValues._values.add(value);
 			}
 		}
 
 		return preferenceValuesMap;
+	}
+
+	private Map<String, PreferenceValues> _getPreferenceValuesMap(
+		List<PreferenceValue> productionPreferenceValues,
+		List<PreferenceValue> publicationPreferenceValues) {
+
+		// A publication only has rows for the values it changed, so show it the
+		// production rows for everything else
+
+		Set<Long> publicationPortletPreferenceValueIds = new HashSet<>();
+
+		for (PreferenceValue preferenceValue : publicationPreferenceValues) {
+			publicationPortletPreferenceValueIds.add(
+				preferenceValue._portletPreferenceValueId);
+		}
+
+		Map<String, Map<Integer, PreferenceValue>> preferenceValueMaps =
+			new TreeMap<>();
+
+		for (PreferenceValue preferenceValue : productionPreferenceValues) {
+			if (publicationPortletPreferenceValueIds.contains(
+					preferenceValue._portletPreferenceValueId)) {
+
+				continue;
+			}
+
+			Map<Integer, PreferenceValue> preferenceValueMap =
+				preferenceValueMaps.computeIfAbsent(
+					preferenceValue._name, key -> new TreeMap<>());
+
+			preferenceValueMap.put(preferenceValue._index, preferenceValue);
+		}
+
+		for (PreferenceValue preferenceValue : publicationPreferenceValues) {
+			Map<Integer, PreferenceValue> preferenceValueMap =
+				preferenceValueMaps.computeIfAbsent(
+					preferenceValue._name, key -> new TreeMap<>());
+
+			preferenceValueMap.put(preferenceValue._index, preferenceValue);
+		}
+
+		Map<String, PreferenceValues> preferenceValuesMap = new TreeMap<>();
+
+		for (Map.Entry<String, Map<Integer, PreferenceValue>> entry :
+				preferenceValueMaps.entrySet()) {
+
+			PreferenceValues preferenceValues = new PreferenceValues();
+
+			Map<Integer, PreferenceValue> preferenceValueMap = entry.getValue();
+
+			for (PreferenceValue preferenceValue :
+					preferenceValueMap.values()) {
+
+				preferenceValues._preferenceValues.add(preferenceValue);
+				preferenceValues._readOnly |= preferenceValue._readOnly;
+			}
+
+			preferenceValuesMap.put(entry.getKey(), preferenceValues);
+		}
+
+		return preferenceValuesMap;
+	}
+
+	private boolean _hasProductionPortletPreferences(long portletPreferencesId)
+		throws Exception {
+
+		try (PreparedStatement preparedStatement = connection.prepareStatement(
+				"select 1 from PortletPreferences where ctCollectionId = 0 " +
+					"and portletPreferencesId = ?")) {
+
+			preparedStatement.setLong(1, portletPreferencesId);
+
+			try (ResultSet resultSet = preparedStatement.executeQuery()) {
+				return resultSet.next();
+			}
+		}
 	}
 
 	private void _process(
@@ -412,8 +527,10 @@ public abstract class BasePortletPreferencesUpgradeProcess
 
 			PreferenceValues preferenceValues = entry.getValue();
 
-			for (String value : preferenceValues._values) {
-				preferenceElement.addElement("value", value);
+			for (PreferenceValue preferenceValue :
+					preferenceValues._preferenceValues) {
+
+				preferenceElement.addElement("value", preferenceValue._value);
 			}
 
 			if (!preferenceValues._readOnly) {
@@ -485,14 +602,26 @@ public abstract class BasePortletPreferencesUpgradeProcess
 		String portletId = (String)values[5];
 		long ctCollectionId = (Long)values[6];
 
+		if ((ctCollectionId != 0) &&
+			_hasProductionPortletPreferences(portletPreferencesId)) {
+
+			// Publications are upgraded with their production row so that both
+			// read the values from before the upgrade
+
+			return;
+		}
+
+		Map<Long, List<PreferenceValue>> preferenceValuesMap =
+			_getPreferenceValuesMap(portletPreferencesId);
+
+		List<PreferenceValue> productionPreferenceValues =
+			preferenceValuesMap.remove(0L);
+
+		if (productionPreferenceValues == null) {
+			productionPreferenceValues = Collections.emptyList();
+		}
+
 		try (PreparedStatement preparedStatement1 =
-				AutoBatchPreparedStatementUtil.autoBatch(
-					connection,
-					StringBundler.concat(
-						"select portletPreferenceValueId, largeValue, name, ",
-						"readOnly, smallValue from PortletPreferenceValue ",
-						"where portletPreferencesId = ? order by index_ asc"));
-			PreparedStatement preparedStatement2 =
 				AutoBatchPreparedStatementUtil.concurrentAutoBatch(
 					connection,
 					StringBundler.concat(
@@ -501,43 +630,50 @@ public abstract class BasePortletPreferencesUpgradeProcess
 						"portletPreferencesId, index_, largeValue, name, ",
 						"readOnly, smallValue) values (0, ?, ?, ?, ?, ?, ?, ",
 						"?, ?, ?)"));
-			PreparedStatement preparedStatement3 =
+			PreparedStatement preparedStatement2 =
 				AutoBatchPreparedStatementUtil.concurrentAutoBatch(
 					connection,
 					StringBundler.concat(
-						"update PortletPreferenceValue set largeValue = ?, ",
-						"readOnly = ?, smallValue = ? where ",
+						"update PortletPreferenceValue set index_ = ?, ",
+						"largeValue = ?, name = ?, readOnly = ?, smallValue = ",
+						"? where ctCollectionId = ? and ",
 						"portletPreferenceValueId = ?"));
-			PreparedStatement preparedStatement4 =
+			PreparedStatement preparedStatement3 =
 				AutoBatchPreparedStatementUtil.concurrentAutoBatch(
 					connection,
-					"delete from PortletPreferenceValue where " +
-						"portletPreferenceValueId = ?")) {
+					"delete from PortletPreferenceValue where ctCollectionId " +
+						"= ? and portletPreferenceValueId = ?")) {
 
-			preparedStatement1.setLong(1, portletPreferencesId);
+			Map<Long, PreferenceValue> renamedPreferenceValues = null;
 
-			Map<String, PreferenceValues> preferenceValuesMap =
-				_getPreferenceValuesMap(preparedStatement1);
-
-			String preferences = _toXMLString(preferenceValuesMap);
-
-			String newPreferences = upgradePreferences(
-				companyId, ownerId, ownerType, plid, portletId, preferences);
-
-			if (preferences.equals(newPreferences)) {
-				return;
+			if (ctCollectionId == 0) {
+				renamedPreferenceValues = _upgradePortletPreferenceValues(
+					companyId, 0, ownerId, ownerType, plid, portletId,
+					portletPreferencesId, preparedStatement1,
+					preparedStatement2, preparedStatement3,
+					productionPreferenceValues, Collections.emptyMap(),
+					Collections.emptyList());
+			}
+			else {
+				renamedPreferenceValues = Collections.emptyMap();
 			}
 
-			_upgradePortletPreferenceValues(
-				preferenceValuesMap, ctCollectionId, portletPreferencesId,
-				companyId, newPreferences, preparedStatement2,
-				preparedStatement3, preparedStatement4);
+			for (Map.Entry<Long, List<PreferenceValue>> entry :
+					preferenceValuesMap.entrySet()) {
+
+				_upgradePortletPreferenceValues(
+					companyId, entry.getKey(), ownerId, ownerType, plid,
+					portletId, portletPreferencesId, preparedStatement1,
+					preparedStatement2, preparedStatement3,
+					productionPreferenceValues, renamedPreferenceValues,
+					entry.getValue());
+			}
+
+			preparedStatement1.executeBatch();
 
 			preparedStatement2.executeBatch();
 
 			preparedStatement3.executeBatch();
-
-			preparedStatement4.executeBatch();
 		}
 	}
 
@@ -643,23 +779,38 @@ public abstract class BasePortletPreferencesUpgradeProcess
 		}
 	}
 
-	private void _upgradePortletPreferenceValues(
-			Map<String, PreferenceValues> preferenceMap, long ctCollectionId,
-			long portletPreferencesId, long companyId, String newPreferences,
+	private Map<Long, PreferenceValue> _upgradePortletPreferenceValues(
+			long companyId, long ctCollectionId, long ownerId, int ownerType,
+			long plid, String portletId, long portletPreferencesId,
 			PreparedStatement insertPreparedStatement,
 			PreparedStatement updatePreparedStatement,
-			PreparedStatement deletePreparedStatement)
+			PreparedStatement deletePreparedStatement,
+			List<PreferenceValue> productionPreferenceValues,
+			Map<Long, PreferenceValue> productionRenamedPreferenceValues,
+			List<PreferenceValue> publicationPreferenceValues)
 		throws Exception {
+
+		Map<String, PreferenceValues> preferenceValuesMap =
+			_getPreferenceValuesMap(
+				productionPreferenceValues, publicationPreferenceValues);
+
+		String preferences = _toXMLString(preferenceValuesMap);
+
+		String newPreferences = upgradePreferences(
+			companyId, ownerId, ownerType, plid, portletId, preferences);
+
+		if (preferences.equals(newPreferences)) {
+			return Collections.emptyMap();
+		}
 
 		PortletPreferences portletPreferences =
 			PortletPreferencesFactoryUtil.fromDefaultXML(newPreferences);
 
-		Map<String, Map.Entry<PreferenceValues, PreferenceValues>>
-			preferenceEntries = HashMap.newHashMap(preferenceMap.size());
+		List<PreferenceValue> addedPreferenceValues = new ArrayList<>();
+		List<PreferenceValue> removedPreferenceValues = new ArrayList<>();
 
-		int newCount = 0;
-
-		Map<String, String[]> newPreferenceMap = portletPreferences.getMap();
+		Map<String, String[]> newPreferenceMap = new TreeMap<>(
+			portletPreferences.getMap());
 
 		for (Map.Entry<String, String[]> entry : newPreferenceMap.entrySet()) {
 			String[] values = entry.getValue();
@@ -668,152 +819,225 @@ public abstract class BasePortletPreferencesUpgradeProcess
 				continue;
 			}
 
-			int size = 0;
-
 			String name = entry.getKey();
 
-			PreferenceValues preferenceValues = preferenceMap.remove(name);
+			boolean readOnly = portletPreferences.isReadOnly(name);
+
+			List<PreferenceValue> oldPreferenceValues = Collections.emptyList();
+
+			PreferenceValues preferenceValues = preferenceValuesMap.remove(
+				name);
 
 			if (preferenceValues != null) {
-				size = preferenceValues._values.size();
+				oldPreferenceValues = preferenceValues._preferenceValues;
 			}
 
-			if (values.length > size) {
-				newCount += values.length - size;
-			}
+			for (int i = 0; i < values.length; i++) {
+				if (i >= oldPreferenceValues.size()) {
+					addedPreferenceValues.add(
+						new PreferenceValue(
+							ctCollectionId, i, name, 0, readOnly, values[i]));
 
-			PreferenceValues newPreferenceValues = new PreferenceValues();
-
-			newPreferenceValues._readOnly = portletPreferences.isReadOnly(
-				entry.getKey());
-
-			Collections.addAll(newPreferenceValues._values, values);
-
-			preferenceEntries.put(
-				name,
-				new AbstractMap.SimpleImmutableEntry<>(
-					preferenceValues, newPreferenceValues));
-		}
-
-		for (PreferenceValues portletPreferenceValues :
-				preferenceMap.values()) {
-
-			for (long portletPreferenceValueId :
-					portletPreferenceValues._portletPreferenceValueIds) {
-
-				deletePreparedStatement.setLong(1, portletPreferenceValueId);
-
-				deletePreparedStatement.addBatch();
-			}
-		}
-
-		long batchCounter = 0;
-
-		if (newCount > 0) {
-			batchCounter = increment(
-				PortletPreferenceValue.class.getName(), newCount);
-
-			batchCounter -= newCount;
-		}
-
-		int smallValueMaxLength = ModelHintsUtil.getMaxLength(
-			PortletPreferenceValue.class.getName(), "smallValue");
-
-		for (Map.Entry<String, Map.Entry<PreferenceValues, PreferenceValues>>
-				entry : preferenceEntries.entrySet()) {
-
-			Map.Entry<PreferenceValues, PreferenceValues>
-				preferenceValuesEntry = entry.getValue();
-
-			PreferenceValues oldPreferenceValues =
-				preferenceValuesEntry.getKey();
-
-			PreferenceValues newPreferenceValues =
-				preferenceValuesEntry.getValue();
-
-			List<String> newValues = newPreferenceValues._values;
-
-			int oldSize = 0;
-
-			if (oldPreferenceValues != null) {
-				oldSize = oldPreferenceValues._values.size();
-			}
-
-			for (int i = 0; i < newValues.size(); i++) {
-				String value = newValues.get(i);
-
-				if (oldSize > i) {
-					if (!Objects.equals(
-							value, oldPreferenceValues._values.get(i)) ||
-						(newPreferenceValues._readOnly !=
-							oldPreferenceValues._readOnly)) {
-
-						String largeValue = null;
-						String smallValue = null;
-
-						if ((value != null) &&
-							(value.length() > smallValueMaxLength)) {
-
-							largeValue = value;
-						}
-						else {
-							smallValue = value;
-						}
-
-						updatePreparedStatement.setString(1, largeValue);
-						updatePreparedStatement.setBoolean(
-							2, newPreferenceValues._readOnly);
-						updatePreparedStatement.setString(3, smallValue);
-						updatePreparedStatement.setLong(
-							4,
-							oldPreferenceValues._portletPreferenceValueIds.get(
-								i));
-
-						updatePreparedStatement.addBatch();
-					}
+					continue;
 				}
-				else {
-					String largeValue = null;
-					String smallValue = null;
 
-					if ((value != null) &&
-						(value.length() > smallValueMaxLength)) {
+				PreferenceValue oldPreferenceValue = oldPreferenceValues.get(i);
 
-						largeValue = value;
-					}
-					else {
-						smallValue = value;
-					}
+				if ((oldPreferenceValue._ctCollectionId == ctCollectionId) &&
+					(!Objects.equals(values[i], oldPreferenceValue._value) ||
+					 (readOnly != preferenceValues._readOnly))) {
 
-					insertPreparedStatement.setLong(1, ctCollectionId);
-					insertPreparedStatement.setLong(2, ++batchCounter);
-					insertPreparedStatement.setLong(3, companyId);
-					insertPreparedStatement.setLong(4, portletPreferencesId);
-					insertPreparedStatement.setInt(5, i);
-					insertPreparedStatement.setString(6, largeValue);
-					insertPreparedStatement.setString(7, entry.getKey());
-					insertPreparedStatement.setBoolean(
-						8, newPreferenceValues._readOnly);
-					insertPreparedStatement.setString(9, smallValue);
-
-					insertPreparedStatement.addBatch();
+					_addUpdateBatch(
+						ctCollectionId,
+						oldPreferenceValue._portletPreferenceValueId,
+						new PreferenceValue(
+							ctCollectionId, oldPreferenceValue._index, name,
+							oldPreferenceValue._portletPreferenceValueId,
+							readOnly, values[i]),
+						updatePreparedStatement);
 				}
 			}
 
-			for (int i = newValues.size(); i < oldSize; i++) {
-				deletePreparedStatement.setLong(
-					1, oldPreferenceValues._portletPreferenceValueIds.get(i));
-
-				deletePreparedStatement.addBatch();
+			for (int i = values.length; i < oldPreferenceValues.size(); i++) {
+				removedPreferenceValues.add(oldPreferenceValues.get(i));
 			}
 		}
+
+		for (PreferenceValues preferenceValues : preferenceValuesMap.values()) {
+			removedPreferenceValues.addAll(preferenceValues._preferenceValues);
+		}
+
+		// Reuse the rows of removed values for added values. A renamed
+		// preference then keeps its primary key, which is what connects the row
+		// of a publication to its production row and to its change tracking
+		// entry.
+
+		Set<Long> productionPortletPreferenceValueIds = new HashSet<>();
+
+		if (ctCollectionId != 0) {
+			for (PreferenceValue preferenceValue : productionPreferenceValues) {
+				productionPortletPreferenceValueIds.add(
+					preferenceValue._portletPreferenceValueId);
+			}
+		}
+
+		Map<Long, PreferenceValue> renamedPreferenceValues = new HashMap<>();
+
+		for (PreferenceValue removedPreferenceValue : removedPreferenceValues) {
+			PreferenceValue productionRenamedPreferenceValue =
+				productionRenamedPreferenceValues.get(
+					removedPreferenceValue._portletPreferenceValueId);
+
+			if (productionRenamedPreferenceValue == null) {
+				continue;
+			}
+
+			for (PreferenceValue addedPreferenceValue : addedPreferenceValues) {
+				if ((addedPreferenceValue._index ==
+						productionRenamedPreferenceValue._index) &&
+					Objects.equals(
+						addedPreferenceValue._name,
+						productionRenamedPreferenceValue._name)) {
+
+					addedPreferenceValues.remove(addedPreferenceValue);
+
+					renamedPreferenceValues.put(
+						removedPreferenceValue._portletPreferenceValueId,
+						addedPreferenceValue);
+
+					break;
+				}
+			}
+		}
+
+		for (PreferenceValue removedPreferenceValue : removedPreferenceValues) {
+			long portletPreferenceValueId =
+				removedPreferenceValue._portletPreferenceValueId;
+
+			if (!renamedPreferenceValues.containsKey(
+					portletPreferenceValueId) &&
+				!productionPortletPreferenceValueIds.contains(
+					portletPreferenceValueId) &&
+				!addedPreferenceValues.isEmpty()) {
+
+				renamedPreferenceValues.put(
+					portletPreferenceValueId, addedPreferenceValues.remove(0));
+			}
+
+			if (removedPreferenceValue._ctCollectionId != ctCollectionId) {
+				continue;
+			}
+
+			PreferenceValue renamedPreferenceValue =
+				renamedPreferenceValues.get(portletPreferenceValueId);
+
+			if (renamedPreferenceValue != null) {
+				_addUpdateBatch(
+					ctCollectionId, portletPreferenceValueId,
+					renamedPreferenceValue, updatePreparedStatement);
+
+				continue;
+			}
+
+			deletePreparedStatement.setLong(1, ctCollectionId);
+			deletePreparedStatement.setLong(2, portletPreferenceValueId);
+
+			deletePreparedStatement.addBatch();
+
+			if (ctCollectionId != 0) {
+				_deleteCTEntry(ctCollectionId, portletPreferenceValueId);
+			}
+		}
+
+		if (addedPreferenceValues.isEmpty() ||
+			!productionPortletPreferenceValueIds.isEmpty()) {
+
+			// The upgrade of the production row adds the same values
+
+			return renamedPreferenceValues;
+		}
+
+		long batchCounter = increment(
+			PortletPreferenceValue.class.getName(),
+			addedPreferenceValues.size());
+
+		batchCounter -= addedPreferenceValues.size();
+
+		for (PreferenceValue addedPreferenceValue : addedPreferenceValues) {
+			insertPreparedStatement.setLong(1, ctCollectionId);
+			insertPreparedStatement.setLong(2, ++batchCounter);
+			insertPreparedStatement.setLong(3, companyId);
+			insertPreparedStatement.setLong(4, portletPreferencesId);
+			insertPreparedStatement.setInt(5, addedPreferenceValue._index);
+			insertPreparedStatement.setString(
+				6, addedPreferenceValue._getLargeValue());
+			insertPreparedStatement.setString(7, addedPreferenceValue._name);
+			insertPreparedStatement.setBoolean(
+				8, addedPreferenceValue._readOnly);
+			insertPreparedStatement.setString(
+				9, addedPreferenceValue._getSmallValue());
+
+			insertPreparedStatement.addBatch();
+		}
+
+		return renamedPreferenceValues;
+	}
+
+	private static class PreferenceValue {
+
+		private PreferenceValue(
+			long ctCollectionId, int index, String name,
+			long portletPreferenceValueId, boolean readOnly, String value) {
+
+			_ctCollectionId = ctCollectionId;
+			_index = index;
+			_name = name;
+			_portletPreferenceValueId = portletPreferenceValueId;
+			_readOnly = readOnly;
+			_value = value;
+		}
+
+		private String _getLargeValue() {
+			if (_isLargeValue()) {
+				return _value;
+			}
+
+			return null;
+		}
+
+		private String _getSmallValue() {
+			if (_isLargeValue()) {
+				return null;
+			}
+
+			return _value;
+		}
+
+		private boolean _isLargeValue() {
+			int smallValueMaxLength = ModelHintsUtil.getMaxLength(
+				PortletPreferenceValue.class.getName(), "smallValue");
+
+			if ((_value != null) && (_value.length() > smallValueMaxLength)) {
+				return true;
+			}
+
+			return false;
+		}
+
+		private final long _ctCollectionId;
+		private final int _index;
+		private final String _name;
+		private final long _portletPreferenceValueId;
+		private final boolean _readOnly;
+		private final String _value;
+
 	}
 
 	private static class PreferenceValues {
 
-		private final List<Long> _portletPreferenceValueIds = new ArrayList<>();
+		private final List<PreferenceValue> _preferenceValues =
+			new ArrayList<>();
 		private boolean _readOnly;
-		private final List<String> _values = new ArrayList<>();
 
 	}
 
