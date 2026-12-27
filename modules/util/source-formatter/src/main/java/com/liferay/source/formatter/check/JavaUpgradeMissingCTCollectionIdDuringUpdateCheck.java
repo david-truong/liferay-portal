@@ -5,17 +5,10 @@
 
 package com.liferay.source.formatter.check;
 
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.poshi.core.util.ListUtil;
-import com.liferay.source.formatter.SourceFormatterArgs;
-import com.liferay.source.formatter.check.util.JavaSourceUtil;
-import com.liferay.source.formatter.processor.SourceProcessor;
-import com.liferay.source.formatter.util.FileUtil;
-import com.liferay.source.formatter.util.SourceFormatterUtil;
 
-import java.io.File;
-
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -25,7 +18,7 @@ import java.util.regex.Pattern;
  * @author Alan Huang
  */
 public class JavaUpgradeMissingCTCollectionIdDuringUpdateCheck
-	extends BaseFileCheck {
+	extends BaseJavaUpgradeProcessCheck {
 
 	@Override
 	public boolean isLiferaySourceCheck() {
@@ -37,189 +30,194 @@ public class JavaUpgradeMissingCTCollectionIdDuringUpdateCheck
 			String fileName, String absolutePath, String content)
 		throws Exception {
 
-		String className = JavaSourceUtil.getClassName(fileName);
-
-		if (!absolutePath.contains("/upgrade/") ||
-			absolutePath.contains("/test/") ||
-			absolutePath.contains("/testIntegration/") ||
-			className.startsWith("Base") ||
-			!isUpgradeProcess(absolutePath, content)) {
-
-			return content;
-		}
-
-		SourceProcessor sourceProcessor = getSourceProcessor();
-
-		SourceFormatterArgs sourceFormatterArgs =
-			sourceProcessor.getSourceFormatterArgs();
-
-		for (String currentBranchRenamedFileName :
-				sourceFormatterArgs.getCurrentBranchRenamedFileNames()) {
-
-			if (absolutePath.endsWith(currentBranchRenamedFileName)) {
-				return content;
-			}
-		}
-
-		for (String currentBranchAddedFileNames :
-				sourceFormatterArgs.getCurrentBranchAddedFileNames()) {
-
-			if (absolutePath.endsWith(currentBranchAddedFileNames)) {
-				for (String methodName : _METHOD_NAMES) {
-					_checkMissingCTCollectionIdDuringUpdate(
-						fileName, content, methodName);
-				}
-
-				return content;
-			}
+		if (isCurrentBranchAddedUpgradeProcess(absolutePath, content)) {
+			_checkMissingCTCollectionId(fileName, content);
 		}
 
 		return content;
 	}
 
-	private void _checkMissingCTCollectionIdDuringUpdate(
-			String fileName, String content, String methodName)
-		throws Exception {
+	/**
+	 * Returns the SQL that starts with the string literal at the position. Code
+	 * that is concatenated to the string literals is replaced with a
+	 * placeholder, and is only included when it refers to the change tracking
+	 * collection ID.
+	 */
+	protected static String getSQL(String content, int start) {
+		boolean stringBundler = false;
 
-		int x = -1;
+		int x = start - 1;
 
-		while (true) {
-			x = content.indexOf(methodName, x + 1);
-
-			if (x == -1) {
-				break;
-			}
-
-			List<String> getParameterNames = JavaSourceUtil.getParameterNames(
-				JavaSourceUtil.getMethodCall(content, x));
-
-			if (methodName.startsWith("AutoBatchPreparedStatementUtil.") &&
-				(getParameterNames.size() != 2)) {
-
-				continue;
-			}
-
-			String updateClause = null;
-
-			if (methodName.startsWith("AutoBatchPreparedStatementUtil.")) {
-				updateClause = getParameterNames.get(1);
-			}
-			else {
-				updateClause = StringUtil.trim(
-					JavaSourceUtil.getParameters(
-						JavaSourceUtil.getMethodCall(content, x)));
-			}
-
-			if (!updateClause.startsWith("\"update")) {
-				continue;
-			}
-
-			updateClause = updateClause.replaceAll("\n", "");
-			updateClause = updateClause.replaceAll("\\s{2,}", " ");
-
-			updateClause = StringUtil.removeSubstring(updateClause, "\" + \"");
-			updateClause = StringUtil.removeSubstring(updateClause, "\", \"");
-
-			String tableName = updateClause.replaceFirst(
-				"\"update (\\w+).*", "$1");
-
-			int y = updateClause.indexOf("where ");
-
-			if (y == -1) {
-				continue;
-			}
-
-			String whereClause = updateClause.substring(y);
-
-			if (whereClause.contains("and ") || whereClause.contains("or ")) {
-				continue;
-			}
-
-			String columnName = whereClause.replaceFirst(
-				"where (\\w+).+", "$1");
-
-			if (!columnName.endsWith("Id") ||
-				columnName.equals("ctCollectionId")) {
-
-				continue;
-			}
-
-			List<String> primaryKeys = _getPrimaryKeysMap(tableName);
-
-			if (ListUtil.isEmpty(primaryKeys) ||
-				!primaryKeys.contains(columnName) ||
-				!primaryKeys.contains("ctCollectionId")) {
-
-				continue;
-			}
-
-			addMessage(
-				fileName,
-				"Missing \"ctCollectionId\" in where clause during update",
-				getLineNumber(content, x));
-		}
-	}
-
-	private synchronized List<String> _getPrimaryKeysMap(String tableName)
-		throws Exception {
-
-		if (_primaryKeysMap != null) {
-			return _primaryKeysMap.get(tableName);
+		while ((x >= 0) && Character.isWhitespace(content.charAt(x))) {
+			x--;
 		}
 
-		_primaryKeysMap = new HashMap<>();
+		if ((x >= 0) && (content.charAt(x) == '(') &&
+			content.substring(
+				0, x
+			).endsWith(
+				"StringBundler.concat"
+			)) {
 
-		File portalDir = getPortalDir();
+			stringBundler = true;
+		}
 
-		List<String> fileNames = SourceFormatterUtil.scanForFileNames(
-			portalDir.getCanonicalPath(),
-			new String[] {
-				"**/*-service/src/main/resources/META-INF/sql/tables.sql"
-			});
+		StringBuilder codeSB = new StringBuilder();
+		StringBuilder sqlSB = new StringBuilder();
 
-		fileNames.add(portalDir + "/sql/portal-tables.sql");
+		int level = 0;
 
-		for (String fileName : fileNames) {
-			String content = FileUtil.read(new File(fileName));
+		for (int i = start; i < content.length(); i++) {
+			char c = content.charAt(i);
 
-			Matcher matcher = _createTablePattern.matcher(content);
+			if (c == '"') {
+				_appendCode(codeSB, sqlSB);
 
-			while (matcher.find()) {
-				int x = matcher.end();
+				i++;
 
-				while (true) {
-					x = content.indexOf(");", x + 1);
-
-					if (x == -1) {
-						continue;
+				while ((i < content.length()) && (content.charAt(i) != '"')) {
+					if (content.charAt(i) == '\\') {
+						i++;
 					}
 
-					String tableContent = content.substring(
-						matcher.start(), x + 2);
+					sqlSB.append(content.charAt(i));
 
-					if (getLevel(tableContent) == 0) {
-						_primaryKeysMap.put(
-							matcher.group(1), getPrimaryKeys(tableContent));
+					i++;
+				}
 
+				continue;
+			}
+
+			if (level == 0) {
+				if ((c == ';') || ((c == ',') && !stringBundler)) {
+					break;
+				}
+
+				if (c == ')') {
+					if (!stringBundler) {
 						break;
 					}
+
+					// There can be more SQL after StringBundler.concat
+
+					stringBundler = false;
+
+					continue;
 				}
+
+				if ((c == '+') || (c == ',')) {
+					_appendCode(codeSB, sqlSB);
+
+					continue;
+				}
+			}
+
+			if (c == '(') {
+				level++;
+			}
+			else if (c == ')') {
+				level--;
+			}
+
+			codeSB.append(c);
+		}
+
+		_appendCode(codeSB, sqlSB);
+
+		String sql = sqlSB.toString();
+
+		return sql.replaceAll("\\s+", " ");
+	}
+
+	/**
+	 * Returns <code>true</code> if the SQL updates or deletes a row by its
+	 * primary key without its change tracking collection ID. The same primary
+	 * key is used by the row of production and by the rows of publications.
+	 */
+	protected static boolean isMissingCTCollectionId(
+		List<String> primaryKeys, String sql) {
+
+		if (ListUtil.isEmpty(primaryKeys) ||
+			!primaryKeys.contains("ctCollectionId")) {
+
+			return false;
+		}
+
+		String lowerCaseSQL = StringUtil.toLowerCase(sql);
+
+		int x = lowerCaseSQL.indexOf(" where ");
+
+		if ((x == -1) || lowerCaseSQL.contains("ctcollectionid")) {
+			return false;
+		}
+
+		String whereClause = sql.substring(x);
+
+		for (String primaryKey : primaryKeys) {
+			if (primaryKey.equals("ctCollectionId")) {
+				continue;
+			}
+
+			Pattern pattern = Pattern.compile(
+				"\\b" + primaryKey + "\\s*=\\s*(\\?|\\$\\{)");
+
+			Matcher matcher = pattern.matcher(whereClause);
+
+			if (!matcher.find()) {
+				return false;
 			}
 		}
 
-		return _primaryKeysMap.get(tableName);
+		return true;
 	}
 
-	private static final String[] _METHOD_NAMES = {
-		"AutoBatchPreparedStatementUtil.autoBatch(",
-		"AutoBatchPreparedStatementUtil.autoBatchWithResults(",
-		"AutoBatchPreparedStatementUtil.concurrentAutoBatch(",
-		"connection.prepareStatement(", "StringBundler.concat("
-	};
+	private static void _appendCode(
+		StringBuilder codeSB, StringBuilder sqlSB) {
 
-	private static final Pattern _createTablePattern = Pattern.compile(
-		"create table (\\w+) \\(");
+		String code = StringUtil.trim(codeSB.toString());
 
-	private Map<String, List<String>> _primaryKeysMap;
+		codeSB.setLength(0);
+
+		if (code.isEmpty()) {
+			return;
+		}
+
+		String lowerCaseCode = StringUtil.toLowerCase(code);
+
+		if (lowerCaseCode.contains("ctcollectionid")) {
+			sqlSB.append("${ctCollectionId}");
+		}
+		else {
+			sqlSB.append("${code}");
+		}
+	}
+
+	private void _checkMissingCTCollectionId(String fileName, String content)
+		throws Exception {
+
+		Map<String, List<String>> primaryKeysMap = getPrimaryKeysMap();
+
+		Matcher matcher = _sqlPattern.matcher(content);
+
+		while (matcher.find()) {
+			String tableName = matcher.group(2);
+
+			if (isMissingCTCollectionId(
+					primaryKeysMap.get(tableName),
+					getSQL(content, matcher.start()))) {
+
+				addMessage(
+					fileName,
+					StringBundler.concat(
+						"Missing \"ctCollectionId\" in where clause during ",
+						matcher.group(1), " of change tracked table \"",
+						tableName, "\""),
+					getLineNumber(content, matcher.start()));
+			}
+		}
+	}
+
+	private static final Pattern _sqlPattern = Pattern.compile(
+		"\"(delete|update)(?: from)? (\\w+)\\b");
 
 }

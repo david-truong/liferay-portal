@@ -213,8 +213,8 @@ JavaUpgradeCreateTableCheck | [Bug Prevention](bug_prevention_checks.md#bug-prev
 [JavaUpgradeDropTableCheck](check/java_upgrade_drop_table_check.md#javaupgradedroptablecheck) | [Bug Prevention](bug_prevention_checks.md#bug-prevention-checks) | Finds cases where `DROP_TABLE_IF_EXISTS` should be used (instead of `drop table if exists`). |
 JavaUpgradeEmptyLinesCheck | [Styling](styling_checks.md#styling-checks) | Finds missing and unnecessary empty lines in upgrade classes. |
 [JavaUpgradeIndexCheck](check/java_upgrade_index_check.md#javaupgradeindexcheck) | [Bug Prevention](bug_prevention_checks.md#bug-prevention-checks) | Finds cases where the service builder indexes are updated manually in Upgrade classes. This is not needed because Liferay takes care of it. |
-JavaUpgradeMissingCTCollectionIdDuringUpdateCheck | [Bug Prevention](bug_prevention_checks.md#bug-prevention-checks) | Finds missing `ctCollectionId` in where clause during update. |
-JavaUpgradeMissingTestCheck | [Bug Prevention](bug_prevention_checks.md#bug-prevention-checks) | Finds missing integration tests for upgrade classes. |
+JavaUpgradeMissingCTCollectionIdDuringUpdateCheck | [Bug Prevention](bug_prevention_checks.md#bug-prevention-checks) | Finds missing `ctCollectionId` in where clause when an upgrade process updates or deletes rows of a change tracked table by primary key. |
+JavaUpgradeMissingTestCheck | [Bug Prevention](bug_prevention_checks.md#bug-prevention-checks) | Finds missing integration tests for upgrade classes, including tests that extend `BaseCTUpgradeProcessTestCase` for upgrade classes that change a change tracked table. |
 JavaUpgradeModelPermissionsCheck | [Upgrade](upgrade_checks.md#upgrade-checks) | Replace setGroupPermissions and setGuestPermissions by new implementation. |
 JavaUpgradeVersionCheck | [Bug Prevention](bug_prevention_checks.md#bug-prevention-checks) | Verifies that the correct upgrade versions are used in classes that implement `UpgradeStepRegistrator`. |
 JavaVariableTypeCheck | [Bug Prevention](bug_prevention_checks.md#bug-prevention-checks) | Performs several checks on the modifiers on variables. |
