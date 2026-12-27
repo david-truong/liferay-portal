@@ -20,19 +20,27 @@ public class LayoutUpgradeProcess extends UpgradeProcess {
 	protected void doUpgrade() throws Exception {
 		processConcurrently(
 			StringBundler.concat(
-				"select layout.plid, styleBookEntry.externalReferenceCode ",
-				"from Layout layout inner join StyleBookEntry styleBookEntry ",
-				"on styleBookEntry.styleBookEntryId = layout.styleBookEntryId ",
-				"where layout.styleBookEntryId > 0"),
-			"update Layout set styleBookEntryERC = ? where plid = ?",
+				"select layout.ctCollectionId, layout.plid, ",
+				"styleBookEntry.externalReferenceCode from Layout layout ",
+				"inner join StyleBookEntry styleBookEntry on ",
+				"styleBookEntry.styleBookEntryId = layout.styleBookEntryId ",
+				"and (styleBookEntry.ctCollectionId = layout.ctCollectionId ",
+				"or (styleBookEntry.ctCollectionId = 0 and not exists (select ",
+				"1 from StyleBookEntry ctStyleBookEntry where ",
+				"ctStyleBookEntry.ctCollectionId = layout.ctCollectionId and ",
+				"ctStyleBookEntry.styleBookEntryId = ",
+				"layout.styleBookEntryId))) where layout.styleBookEntryId > 0"),
+			"update Layout set styleBookEntryERC = ? where ctCollectionId = " +
+				"? and plid = ?",
 			resultSet -> new Object[] {
-				resultSet.getLong("plid"),
+				resultSet.getLong("ctCollectionId"), resultSet.getLong("plid"),
 				GetterUtil.getString(
 					resultSet.getString("externalReferenceCode"))
 			},
 			(values, preparedStatement) -> {
-				preparedStatement.setString(1, GetterUtil.getString(values[1]));
+				preparedStatement.setString(1, GetterUtil.getString(values[2]));
 				preparedStatement.setLong(2, GetterUtil.getLong(values[0]));
+				preparedStatement.setLong(3, GetterUtil.getLong(values[1]));
 
 				preparedStatement.addBatch();
 			},
