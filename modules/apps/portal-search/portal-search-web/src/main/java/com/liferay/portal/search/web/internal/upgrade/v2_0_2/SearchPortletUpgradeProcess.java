@@ -6,6 +6,7 @@
 package com.liferay.portal.search.web.internal.upgrade.v2_0_2;
 
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
 import com.liferay.portal.kernel.model.LayoutTypePortletConstants;
 import com.liferay.portal.kernel.upgrade.BasePortletIdUpgradeProcess;
 import com.liferay.portal.kernel.util.ArrayUtil;
@@ -37,17 +38,28 @@ public class SearchPortletUpgradeProcess extends BasePortletIdUpgradeProcess {
 			"delete from ResourcePermission where name = '" + _PORTLET_ID +
 				"'");
 
-		try (PreparedStatement preparedStatement = connection.prepareStatement(
-				"select plid, typeSettings from Layout where " +
+		try (PreparedStatement preparedStatement1 = connection.prepareStatement(
+				"select ctCollectionId, plid, typeSettings from Layout where " +
 					getTypeSettingsCriteria(_PORTLET_ID));
-
-			ResultSet resultSet = preparedStatement.executeQuery()) {
+			PreparedStatement preparedStatement2 =
+				AutoBatchPreparedStatementUtil.concurrentAutoBatch(
+					connection,
+					"update Layout set typeSettings = ? where ctCollectionId " +
+						"= ? and plid = ?");
+			ResultSet resultSet = preparedStatement1.executeQuery()) {
 
 			while (resultSet.next()) {
-				updateLayout(
-					resultSet.getLong("plid"),
+				preparedStatement2.setString(
+					1,
 					_updateTypeSettings(resultSet.getString("typeSettings")));
+				preparedStatement2.setLong(
+					2, resultSet.getLong("ctCollectionId"));
+				preparedStatement2.setLong(3, resultSet.getLong("plid"));
+
+				preparedStatement2.addBatch();
 			}
+
+			preparedStatement2.executeBatch();
 		}
 	}
 
