@@ -8,14 +8,7 @@ package com.liferay.source.formatter.check;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.poshi.core.util.ListUtil;
-import com.liferay.source.formatter.SourceFormatterArgs;
-import com.liferay.source.formatter.processor.SourceProcessor;
-import com.liferay.source.formatter.util.FileUtil;
-import com.liferay.source.formatter.util.SourceFormatterUtil;
 
-import java.io.File;
-
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -25,7 +18,7 @@ import java.util.regex.Pattern;
  * @author Alan Huang
  */
 public class JavaUpgradeMissingCTCollectionIdDuringUpdateCheck
-	extends BaseFileCheck {
+	extends BaseJavaUpgradeProcessCheck {
 
 	@Override
 	public boolean isLiferaySourceCheck() {
@@ -37,35 +30,8 @@ public class JavaUpgradeMissingCTCollectionIdDuringUpdateCheck
 			String fileName, String absolutePath, String content)
 		throws Exception {
 
-		if (!absolutePath.contains("/upgrade/") ||
-			absolutePath.contains("/test/") ||
-			absolutePath.contains("/testIntegration/") ||
-			!isUpgradeProcess(absolutePath, content)) {
-
-			return content;
-		}
-
-		SourceProcessor sourceProcessor = getSourceProcessor();
-
-		SourceFormatterArgs sourceFormatterArgs =
-			sourceProcessor.getSourceFormatterArgs();
-
-		for (String currentBranchRenamedFileName :
-				sourceFormatterArgs.getCurrentBranchRenamedFileNames()) {
-
-			if (absolutePath.endsWith(currentBranchRenamedFileName)) {
-				return content;
-			}
-		}
-
-		for (String currentBranchAddedFileName :
-				sourceFormatterArgs.getCurrentBranchAddedFileNames()) {
-
-			if (absolutePath.endsWith(currentBranchAddedFileName)) {
-				_checkMissingCTCollectionId(fileName, content);
-
-				return content;
-			}
+		if (isCurrentBranchAddedUpgradeProcess(absolutePath, content)) {
+			_checkMissingCTCollectionId(fileName, content);
 		}
 
 		return content;
@@ -229,13 +195,15 @@ public class JavaUpgradeMissingCTCollectionIdDuringUpdateCheck
 	private void _checkMissingCTCollectionId(String fileName, String content)
 		throws Exception {
 
+		Map<String, List<String>> primaryKeysMap = getPrimaryKeysMap();
+
 		Matcher matcher = _sqlPattern.matcher(content);
 
 		while (matcher.find()) {
 			String tableName = matcher.group(2);
 
 			if (isMissingCTCollectionId(
-					_getPrimaryKeys(tableName),
+					primaryKeysMap.get(tableName),
 					getSQL(content, matcher.start()))) {
 
 				addMessage(
@@ -249,61 +217,7 @@ public class JavaUpgradeMissingCTCollectionIdDuringUpdateCheck
 		}
 	}
 
-	private synchronized List<String> _getPrimaryKeys(String tableName)
-		throws Exception {
-
-		if (_primaryKeysMap != null) {
-			return _primaryKeysMap.get(tableName);
-		}
-
-		_primaryKeysMap = new HashMap<>();
-
-		File portalDir = getPortalDir();
-
-		List<String> fileNames = SourceFormatterUtil.scanForFileNames(
-			portalDir.getCanonicalPath(),
-			new String[] {
-				"**/*-service/src/main/resources/META-INF/sql/tables.sql"
-			});
-
-		fileNames.add(portalDir + "/sql/portal-tables.sql");
-
-		for (String fileName : fileNames) {
-			String content = FileUtil.read(new File(fileName));
-
-			Matcher matcher = _createTablePattern.matcher(content);
-
-			while (matcher.find()) {
-				int x = matcher.end();
-
-				while (true) {
-					x = content.indexOf(");", x + 1);
-
-					if (x == -1) {
-						break;
-					}
-
-					String tableContent = content.substring(
-						matcher.start(), x + 2);
-
-					if (getLevel(tableContent) == 0) {
-						_primaryKeysMap.put(
-							matcher.group(1), getPrimaryKeys(tableContent));
-
-						break;
-					}
-				}
-			}
-		}
-
-		return _primaryKeysMap.get(tableName);
-	}
-
-	private static final Pattern _createTablePattern = Pattern.compile(
-		"create table (\\w+) \\(");
 	private static final Pattern _sqlPattern = Pattern.compile(
 		"\"(delete|update)(?: from)? (\\w+)\\b");
-
-	private Map<String, List<String>> _primaryKeysMap;
 
 }

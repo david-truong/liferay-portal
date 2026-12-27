@@ -1074,7 +1074,7 @@
 		</check>
 		<check name="JavaUpgradeMissingTestCheck">
 			<category name="Bug Prevention" />
-			<description name="Finds missing integration tests for upgrade classes." />
+			<description name="Finds missing integration tests for upgrade classes, including tests that extend `BaseCTUpgradeProcessTestCase` for upgrade classes that change a change tracked table." />
 			<property name="enabled" value="false" />
 		</check>
 		<check name="JavaUpgradeVersionCheck">
