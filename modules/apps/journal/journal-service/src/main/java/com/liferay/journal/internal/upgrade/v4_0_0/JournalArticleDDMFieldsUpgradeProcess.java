@@ -5,6 +5,8 @@
 
 package com.liferay.journal.internal.upgrade.v4_0_0;
 
+import com.liferay.change.tracking.model.CTCollection;
+import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
 import com.liferay.dynamic.data.mapping.service.DDMFieldLocalService;
 import com.liferay.dynamic.data.mapping.service.DDMStructureLocalService;
@@ -12,8 +14,10 @@ import com.liferay.dynamic.data.mapping.storage.DDMFormValues;
 import com.liferay.dynamic.data.mapping.util.FieldsToDDMFormValuesConverter;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.util.JournalConverter;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.security.xml.SecureXMLFactoryProviderUtil;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.CompanyLocalService;
@@ -21,9 +25,16 @@ import com.liferay.portal.kernel.upgrade.UpgradeProcess;
 import com.liferay.portal.kernel.upgrade.UpgradeProcessFactory;
 import com.liferay.portal.kernel.upgrade.UpgradeStep;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 
 import java.io.StringReader;
 import java.io.StringWriter;
+
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
@@ -45,6 +56,7 @@ public class JournalArticleDDMFieldsUpgradeProcess extends UpgradeProcess {
 	public JournalArticleDDMFieldsUpgradeProcess(
 		ClassNameLocalService classNameLocalService,
 		CompanyLocalService companyLocalService,
+		CTCollectionLocalService ctCollectionLocalService,
 		DDMFieldLocalService ddmFieldLocalService,
 		DDMStructureLocalService ddmStructureLocalService,
 		FieldsToDDMFormValuesConverter fieldsToDDMFormValuesConverter,
@@ -52,6 +64,7 @@ public class JournalArticleDDMFieldsUpgradeProcess extends UpgradeProcess {
 
 		_classNameLocalService = classNameLocalService;
 		_companyLocalService = companyLocalService;
+		_ctCollectionLocalService = ctCollectionLocalService;
 		_ddmFieldLocalService = ddmFieldLocalService;
 		_ddmStructureLocalService = ddmStructureLocalService;
 		_fieldsToDDMFormValuesConverter = fieldsToDDMFormValuesConverter;
@@ -65,40 +78,18 @@ public class JournalArticleDDMFieldsUpgradeProcess extends UpgradeProcess {
 			JournalArticle.class);
 
 		_companyLocalService.forEachCompanyId(
-			companyId -> processConcurrently(
-				StringBundler.concat(
-					"select id_, groupId, content, DDMStructureKey from ",
-					"JournalArticle where companyId = ", companyId,
-					" and ctCollectionId = 0"),
-				resultSet -> new Object[] {
-					resultSet.getLong("id_"), resultSet.getLong("groupId"),
-					resultSet.getString("content"),
-					resultSet.getString("DDMStructureKey")
-				},
-				values -> {
-					long groupId = (Long)values[1];
-					String ddmStructureKey = (String)values[3];
+			companyId -> {
 
-					DDMStructure ddmStructure =
-						_ddmStructureLocalService.getStructure(
-							_portal.getSiteGroupId(groupId), classNameId,
-							ddmStructureKey, true);
+				// Upgrade production first so that the publications reuse the
+				// dynamic data mapping fields of production
 
-					String content = (String)values[2];
+				_upgradeJournalArticles(classNameId, companyId, 0);
 
-					DDMFormValues ddmFormValues =
-						_fieldsToDDMFormValuesConverter.convert(
-							ddmStructure,
-							_journalConverter.getDDMFields(
-								ddmStructure, _convertFieldNames(content)));
-
-					long id = (Long)values[0];
-
-					_ddmFieldLocalService.updateDDMFormValues(
-						ddmStructure.getStructureId(), id, ddmFormValues);
-				},
-				"Unable to upgrade journal article dynamic data mapping " +
-					"fields for company " + companyId));
+				for (long ctCollectionId : _getCTCollectionIds(companyId)) {
+					_upgradeJournalArticles(
+						classNameId, companyId, ctCollectionId);
+				}
+			});
 	}
 
 	@Override
@@ -146,8 +137,92 @@ public class JournalArticleDDMFieldsUpgradeProcess extends UpgradeProcess {
 		return stringBuffer.toString();
 	}
 
+	private List<Long> _getCTCollectionIds(long companyId) throws Exception {
+		List<Long> ctCollectionIds = new ArrayList<>();
+
+		try (PreparedStatement preparedStatement = connection.prepareStatement(
+				"select distinct ctCollectionId from JournalArticle where " +
+					"companyId = ? and ctCollectionId != 0")) {
+
+			preparedStatement.setLong(1, companyId);
+
+			try (ResultSet resultSet = preparedStatement.executeQuery()) {
+				while (resultSet.next()) {
+					long ctCollectionId = resultSet.getLong("ctCollectionId");
+
+					CTCollection ctCollection =
+						_ctCollectionLocalService.fetchCTCollection(
+							ctCollectionId);
+
+					// The rows of a published publication are the history of a
+					// change that is already in production
+
+					if ((ctCollection == null) ||
+						(ctCollection.getStatus() ==
+							WorkflowConstants.STATUS_APPROVED)) {
+
+						continue;
+					}
+
+					ctCollectionIds.add(ctCollectionId);
+				}
+			}
+		}
+
+		return ctCollectionIds;
+	}
+
+	private void _upgradeJournalArticles(
+			long classNameId, long companyId, long ctCollectionId)
+		throws Exception {
+
+		processConcurrently(
+			StringBundler.concat(
+				"select id_, groupId, content, DDMStructureKey from ",
+				"JournalArticle where companyId = ", companyId,
+				" and ctCollectionId = ", ctCollectionId),
+			resultSet -> new Object[] {
+				resultSet.getLong("id_"), resultSet.getLong("groupId"),
+				resultSet.getString("content"),
+				resultSet.getString("DDMStructureKey")
+			},
+			values -> {
+				try (SafeCloseable safeCloseable =
+						CTCollectionThreadLocal.
+							setCTCollectionIdWithSafeCloseable(
+								ctCollectionId)) {
+
+					long groupId = (Long)values[1];
+					String ddmStructureKey = (String)values[3];
+
+					DDMStructure ddmStructure =
+						_ddmStructureLocalService.getStructure(
+							_portal.getSiteGroupId(groupId), classNameId,
+							ddmStructureKey, true);
+
+					String content = (String)values[2];
+
+					DDMFormValues ddmFormValues =
+						_fieldsToDDMFormValuesConverter.convert(
+							ddmStructure,
+							_journalConverter.getDDMFields(
+								ddmStructure, _convertFieldNames(content)));
+
+					long id = (Long)values[0];
+
+					_ddmFieldLocalService.updateDDMFormValues(
+						ddmStructure.getStructureId(), id, ddmFormValues);
+				}
+			},
+			StringBundler.concat(
+				"Unable to upgrade journal article dynamic data mapping ",
+				"fields for company ", companyId, " and publication ",
+				ctCollectionId));
+	}
+
 	private final ClassNameLocalService _classNameLocalService;
 	private final CompanyLocalService _companyLocalService;
+	private final CTCollectionLocalService _ctCollectionLocalService;
 	private final DDMFieldLocalService _ddmFieldLocalService;
 	private final DDMStructureLocalService _ddmStructureLocalService;
 	private final FieldsToDDMFormValuesConverter

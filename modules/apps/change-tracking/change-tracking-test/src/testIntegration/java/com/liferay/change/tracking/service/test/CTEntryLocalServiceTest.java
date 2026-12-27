@@ -22,8 +22,10 @@ import com.liferay.journal.service.JournalFolderLocalService;
 import com.liferay.journal.test.util.JournalFolderFixture;
 import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.portal.events.StartupHelperUtil;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.change.tracking.sql.CTSQLModeThreadLocal;
+import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
@@ -31,6 +33,7 @@ import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LogEntry;
 import com.liferay.portal.test.log.LoggerTestUtil;
@@ -65,6 +68,41 @@ public class CTEntryLocalServiceTest {
 			JournalFolder.class);
 		_journalFolderFixture = new JournalFolderFixture(
 			_journalFolderLocalService);
+	}
+
+	@Test
+	public void testAddCTEntryToReadOnlyCTCollection() throws Exception {
+		JournalFolder journalFolder = _journalFolderFixture.addFolder(
+			_group.getGroupId(), RandomTestUtil.randomString());
+
+		CTCollection ctCollection = _createCTCollection();
+
+		ctCollection.setStatus(WorkflowConstants.STATUS_SCHEDULED);
+
+		ctCollection = _ctCollectionLocalService.updateCTCollection(
+			ctCollection);
+
+		try {
+			_addCTEntry(ctCollection, journalFolder);
+
+			Assert.fail();
+		}
+		catch (PortalException portalException) {
+			String message = portalException.getMessage();
+
+			Assert.assertTrue(message, message.endsWith("is read only"));
+		}
+
+		boolean upgrading = StartupHelperUtil.isUpgrading();
+
+		StartupHelperUtil.setUpgrading(true);
+
+		try {
+			Assert.assertNotNull(_addCTEntry(ctCollection, journalFolder));
+		}
+		finally {
+			StartupHelperUtil.setUpgrading(upgrading);
+		}
 	}
 
 	@Test
@@ -246,6 +284,16 @@ public class CTEntryLocalServiceTest {
 
 			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
+	}
+
+	private CTEntry _addCTEntry(
+			CTCollection ctCollection, JournalFolder journalFolder)
+		throws Exception {
+
+		return _ctEntryLocalService.addCTEntry(
+			null, ctCollection.getCtCollectionId(), _journalFolderClassNameId,
+			journalFolder, TestPropsValues.getUserId(),
+			CTConstants.CT_CHANGE_TYPE_MODIFICATION);
 	}
 
 	private void _assertCTRowCTCollectionId(

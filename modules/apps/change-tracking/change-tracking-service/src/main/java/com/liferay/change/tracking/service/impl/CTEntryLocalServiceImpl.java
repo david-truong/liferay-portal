@@ -16,6 +16,7 @@ import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.sql.dsl.DSLQueryFactoryUtil;
 import com.liferay.petra.sql.dsl.query.DSLQuery;
 import com.liferay.portal.aop.AopService;
+import com.liferay.portal.events.StartupHelperUtil;
 import com.liferay.portal.kernel.change.tracking.CTAware;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -61,7 +62,7 @@ public class CTEntryLocalServiceImpl extends CTEntryLocalServiceBaseImpl {
 		CTCollection ctCollection = _ctCollectionPersistence.findByPrimaryKey(
 			ctCollectionId);
 
-		if (ctCollection.isReadOnly()) {
+		if (_isReadOnly(ctCollection)) {
 			throw new PortalException(
 				"Change tracking collection " + ctCollection + " is read only");
 		}
@@ -94,7 +95,7 @@ public class CTEntryLocalServiceImpl extends CTEntryLocalServiceBaseImpl {
 		CTCollection ctCollection = _ctCollectionPersistence.findByPrimaryKey(
 			ctEntry.getCtCollectionId());
 
-		if (!force && ctCollection.isReadOnly()) {
+		if (!force && _isReadOnly(ctCollection)) {
 			throw new PortalException(
 				"Change tracking collection " + ctCollection + " is read only");
 		}
@@ -345,6 +346,18 @@ public class CTEntryLocalServiceImpl extends CTEntryLocalServiceBaseImpl {
 		ctEntry.setUserId(userId);
 
 		return ctEntryPersistence.update(ctEntry);
+	}
+
+	private boolean _isReadOnly(CTCollection ctCollection) {
+
+		// Upgrades must be able to migrate the data of publications that users
+		// can no longer change, such as scheduled and expired publications
+
+		if (StartupHelperUtil.isUpgrading()) {
+			return false;
+		}
+
+		return ctCollection.isReadOnly();
 	}
 
 	@Reference
