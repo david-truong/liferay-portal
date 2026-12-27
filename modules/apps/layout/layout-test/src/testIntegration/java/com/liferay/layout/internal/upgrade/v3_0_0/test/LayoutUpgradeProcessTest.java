@@ -6,10 +6,14 @@
 package com.liferay.layout.internal.upgrade.v3_0_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.change.tracking.model.CTCollection;
+import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.layout.test.util.LayoutTestUtil;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.cache.MultiVMPool;
+import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.dao.db.DB;
 import com.liferay.portal.kernel.dao.db.DBManagerUtil;
 import com.liferay.portal.kernel.dao.jdbc.DataAccess;
@@ -125,6 +129,63 @@ public class LayoutUpgradeProcessTest {
 		Assert.assertTrue(Validator.isNull(layout2.getStyleBookEntryERC()));
 	}
 
+	@Test
+	public void testUpgradePublication() throws Exception {
+		_ctCollection = _ctCollectionLocalService.addCTCollection(
+			null, TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
+			0, RandomTestUtil.randomString(), RandomTestUtil.randomString());
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		StyleBookEntry productionStyleBookEntry = _addStyleBookEntry();
+
+		StyleBookEntry publicationStyleBookEntry = null;
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					_ctCollection.getCtCollectionId())) {
+
+			publicationStyleBookEntry = _addStyleBookEntry();
+
+			_layoutLocalService.updateLayout(
+				_layoutLocalService.getLayout(layout.getPlid()));
+		}
+
+		_updateStyleBookEntryId(
+			0, layout.getPlid(),
+			productionStyleBookEntry.getStyleBookEntryId());
+		_updateStyleBookEntryId(
+			_ctCollection.getCtCollectionId(), layout.getPlid(),
+			publicationStyleBookEntry.getStyleBookEntryId());
+
+		_runUpgrade();
+
+		layout = _layoutLocalService.getLayout(layout.getPlid());
+
+		Assert.assertEquals(
+			productionStyleBookEntry.getExternalReferenceCode(),
+			layout.getStyleBookEntryERC());
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					_ctCollection.getCtCollectionId())) {
+
+			layout = _layoutLocalService.getLayout(layout.getPlid());
+
+			Assert.assertEquals(
+				publicationStyleBookEntry.getExternalReferenceCode(),
+				layout.getStyleBookEntryERC());
+		}
+	}
+
+	private StyleBookEntry _addStyleBookEntry() throws Exception {
+		return _styleBookEntryLocalService.addStyleBookEntry(
+			null, TestPropsValues.getUserId(), _group.getGroupId(), false,
+			StringPool.BLANK, StringPool.BLANK, RandomTestUtil.randomString(),
+			StringPool.BLANK, RandomTestUtil.randomString(),
+			ServiceContextTestUtil.getServiceContext());
+	}
+
 	private void _runUpgrade() throws Exception {
 		UpgradeProcess[] upgradeProcesses = UpgradeTestUtil.getUpgradeSteps(
 			_upgradeStepRegistrator, new Version(3, 0, 0));
@@ -136,8 +197,25 @@ public class LayoutUpgradeProcessTest {
 		_multiVMPool.clear();
 	}
 
+	private void _updateStyleBookEntryId(
+			long ctCollectionId, long plid, long styleBookEntryId)
+		throws Exception {
+
+		_db.runSQL(
+			StringBundler.concat(
+				"update Layout set styleBookEntryId = ", styleBookEntryId,
+				" where ctCollectionId = ", ctCollectionId, " and plid = ",
+				plid));
+	}
+
 	private static Connection _connection;
 	private static DB _db;
+
+	@DeleteAfterTestRun
+	private CTCollection _ctCollection;
+
+	@Inject
+	private CTCollectionLocalService _ctCollectionLocalService;
 
 	@Inject
 	private EntityCache _entityCache;
